@@ -1,10 +1,11 @@
+import { installRoutes } from "../../../packages/runtime/install.js";
 import { once } from "node:events";
 import { access, readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createServer as createSecureServer } from "node:https";
 import { join } from "node:path";
 import express from "express";
-import { enforceAccess } from "./access.js";
+import { enforceAccess } from "../../../packages/runtime/access.js";
 import { accessLog } from "./access-log.ts";
 import { startAgent } from "./agent.ts";
 import { api } from "./api.ts";
@@ -110,6 +111,7 @@ export async function serve(
     } else {
       app.use(networkAccess);
     }
+    installRoutes(app, join(distDir, ".."), "planner");
     app.use("/api", api(database, mode, settings));
 
     if (dev) {

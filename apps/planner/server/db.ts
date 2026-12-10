@@ -36,41 +36,11 @@ export function openDatabase(path: string, readOnly = false): DatabaseSync {
   });
 }
 
-export function transaction<T>(
-  db: DatabaseSync,
-  run: () => T,
-  rollback = false,
-  readOnly = false,
-): T {
-  const nested = db.isTransaction;
-  db.exec(
-    nested
-      ? "SAVEPOINT planner_transaction"
-      : readOnly
-        ? "BEGIN"
-        : "BEGIN IMMEDIATE",
-  );
-  try {
-    const result = run();
-    if (nested) {
-      if (rollback) db.exec("ROLLBACK TO planner_transaction");
-      db.exec("RELEASE planner_transaction");
-    } else db.exec(rollback ? "ROLLBACK" : "COMMIT");
-    return result;
-  } catch (error) {
-    db.exec(
-      nested
-        ? "ROLLBACK TO planner_transaction; RELEASE planner_transaction"
-        : "ROLLBACK",
-    );
-    throw error;
-  }
-}
-
-export function readSnapshot<T>(db: DatabaseSync, read: () => T) {
-  return transaction(db, read, false, true);
-}
-
+import { transaction } from "../../../packages/runtime/transaction.ts";
+export {
+  transaction,
+  readSnapshot,
+} from "../../../packages/runtime/transaction.ts";
 export const versionOf = (db: DatabaseSync) =>
   Number(db.prepare("PRAGMA user_version").get()!.user_version);
 

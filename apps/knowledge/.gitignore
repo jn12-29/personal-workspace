@@ -1,0 +1,4 @@
+reader-dist/
+release/
+/config/*
+!/config/production.example.yaml

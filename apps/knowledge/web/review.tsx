@@ -1,0 +1,178 @@
+import { SuggestionEditor, operationName } from "./suggestion-editor.tsx";
+import React, { useEffect, useState } from "react";
+import type { Suggestion } from "../shared/model.ts";
+import { request, type Run, type Review } from "./client.ts";
+import { Diff } from "./components.tsx";
+function value(s: Suggestion, side: "before" | "after", data: Review) {
+  const n = s[side];
+  if (!n) return "";
+  switch (s.action.kind) {
+    case "body":
+    case "patch":
+      return n.body;
+    case "create":
+    case "revision":
+      return n.title + "\n" + n.body;
+    case "title":
+      return n.title;
+    case "attributes":
+      return n.attributes
+        .map(
+          (a) =>
+            a.name +
+            " · " +
+            (a.type === "label" ? a.value : (data.names[a.target] ?? a.target)),
+        )
+        .join("\n");
+    case "trash":
+    case "restore":
+      return n.deleted ? "已回收" : "正常";
+    case "inbox":
+      return n.inbox ? "待整理" : "已整理";
+    case "attachment.add":
+    case "attachment.remove":
+      return n.attachments.map((id) => data.assets[id] ?? id).join("\n");
+    default:
+      return n.branches
+        .map(
+          (b) =>
+            (b.parent ? (data.names[b.parent] ?? b.parent) : "根目录") +
+            " · " +
+            b.order,
+        )
+        .join("\n");
+  }
+}
+export function ReviewPane({
+  rev,
+  run,
+  report,
+}: {
+  rev: number;
+  run: Run;
+  report: (s: string) => void;
+}) {
+  const [data, setData] = useState<Review>(),
+    [selected, select] = useState<string[]>([]),
+    [edit, setEdit] = useState(""),
+    [rejected, setRejected] = useState(false);
+  useEffect(() => {
+    request<Review>("/changes")
+      .then(setData)
+      .catch((e) => report(e.message));
+  }, [rev, report]);
+  const list =
+    data?.items.filter(
+      (s) => s.status === (rejected ? "rejected" : "pending"),
+    ) ?? [];
+  async function decide(decision: string) {
+    if (!data) return;
+    try {
+      const payload = { op: "decide", ids: selected, decision };
+      const preview = await run(payload, true, data);
+      const count = (preview.result as string[]).length;
+      if (
+        count > selected.length &&
+        !confirm("包含依赖后共 " + count + " 项，继续处理？")
+      )
+        return;
+      await run(payload, false, data);
+      select([]);
+    } catch (e) {
+      report((e as Error).message);
+    }
+  }
+  return (
+    <section>
+      <div className="actions">
+        <button
+          onClick={() => {
+            setRejected(!rejected);
+            select([]);
+          }}
+        >
+          {rejected ? "查看待审" : "查看已拒绝"}
+        </button>
+        <button
+          onClick={() =>
+            select(selected.length === list.length ? [] : list.map((s) => s.id))
+          }
+        >
+          全选 / 取消
+        </button>
+      </div>
+      {list.map((s) => (
+        <section className="review-card" key={s.id}>
+          <label>
+            <input
+              type="checkbox"
+              checked={selected.includes(s.id)}
+              onChange={(e) =>
+                select(
+                  e.target.checked
+                    ? [...selected, s.id]
+                    : selected.filter((x) => x !== s.id),
+                )
+              }
+            />
+            <strong>{s.after?.title ?? s.action.id}</strong>
+          </label>
+          <small>
+            {operationName[s.action.kind]} · 批次 {s.batch.slice(0, 8)}{" "}
+            {s.deps.length ? " · " + s.deps.length + " 项依赖" : ""}
+          </small>
+          {data?.conflicts[s.id] && <p role="alert">{data.conflicts[s.id]}</p>}
+          <Diff
+            before={value(s, "before", data!)}
+            after={value(s, "after", data!)}
+          />
+          {!rejected &&
+            (edit === s.id ? (
+              <SuggestionEditor
+                s={s}
+                names={data!.names}
+                assets={data!.assets}
+                close={() => setEdit("")}
+                report={report}
+                save={async (action) => {
+                  await run({ op: "edit", id: s.id, action }, false, data);
+                }}
+              />
+            ) : (
+              <button
+                onClick={() => {
+                  setEdit(s.id);
+                }}
+              >
+                编辑建议
+              </button>
+            ))}
+        </section>
+      ))}
+      {!list.length && <p>{rejected ? "没有已拒绝的建议" : "没有待审建议"}</p>}
+      <div className="actions">
+        {rejected ? (
+          <button disabled={!selected.length} onClick={() => decide("reopen")}>
+            恢复建议
+          </button>
+        ) : (
+          <>
+            <button
+              className="primary"
+              disabled={!selected.length}
+              onClick={() => decide("accept")}
+            >
+              接受所选
+            </button>
+            <button
+              disabled={!selected.length}
+              onClick={() => decide("reject")}
+            >
+              拒绝所选
+            </button>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

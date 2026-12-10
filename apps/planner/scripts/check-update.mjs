@@ -53,16 +53,15 @@ async function request(origin, path) {
 }
 
 const version = app.version;
-const tag = "v" + version;
+const tag = "planner-v" + version;
 const versions = [
   version,
-  lock.packages["apps/planner"].version,
   lock.packages["apps/planner"].version,
   cli.version,
 ];
 const versionStatus = versions.every((candidate) => candidate === version)
   ? `一致 · 应用、锁文件和 CLI ${version}`
-  : `需处理 · 应用 ${version}，锁文件 ${versions[1]}/${versions[2]}，CLI ${cli.version}`;
+  : `需处理 · 应用 ${version}，锁文件 ${versions[1]}，CLI ${cli.version}`;
 
 async function checkGitHub() {
   const [branch, head, changes, remote] = await Promise.all([
@@ -187,7 +186,7 @@ async function checkDocs() {
       "describe",
       "--tags",
       "--match",
-      "v[0-9]*",
+      "planner-v[0-9]*",
       "--abbrev=0",
       "HEAD",
     ])) ??
@@ -200,7 +199,7 @@ async function checkDocs() {
   ]);
   if (!commit) return ["无法确认改动范围，请按本次变更核对说明。"];
   const [tracked, added] = await Promise.all([
-    command("git", ["diff", "--name-only", "-z", commit, "--"]),
+    command("git", ["diff", "--name-only", "--relative", "-z", commit, "--"]),
     command("git", ["ls-files", "-z", "--others", "--exclude-standard"]),
   ]);
   if (tracked === null || added === null)
@@ -245,15 +244,24 @@ async function checkCli() {
     return `需更新 · 本机 ${installedVersion}，源码 ${cli.version}`;
   try {
     const installed = dirname(await realpath(executable));
-    const matches = await Promise.all(
-      cli.files.map(async (file) => {
-        const [local, source] = await Promise.all([
-          readFile(join(installed, file)),
-          readFile(join(root, "cli", file)),
-        ]);
-        return local.equals(source);
-      }),
-    );
+    const { stageCli } = await import("../../../packages/cli/stage.mjs");
+    const { mkdtemp, rm } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const stage = await mkdtemp(join(tmpdir(), "planner-inspect-"));
+    let matches;
+    try {
+      await stageCli(stage);
+      matches = await Promise.all(
+        [...cli.files, "shared/profile.js", "shared/setup.js", "shared/transport.js"].map(
+          async (file) =>
+            (await readFile(join(installed, file))).equals(
+              await readFile(join(stage, file)),
+            ),
+        ),
+      );
+    } finally {
+      await rm(stage, { recursive: true, force: true });
+    }
     return matches.every(Boolean)
       ? `一致 · ${installedVersion}，安装文件与当前 CLI 源码相同`
       : `需更新 · 版本同为 ${installedVersion}，安装文件与当前源码不同`;

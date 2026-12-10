@@ -12,7 +12,9 @@ export function normalizeIp(address) {
   }
 }
 
-/** @param {{tls?: boolean, dev?: boolean, proxyOrigin?: URL}} [options] */
+/**
+ * @param {{bind:string, port:number, allowedIps:string[], hostnames:string[]}} settings
+ * @param {{tls?: boolean, dev?: boolean, proxyOrigin?: URL}} [options] */
 export function enforceAccess(
   { bind, port, allowedIps, hostnames },
   { tls = false, dev = false, proxyOrigin } = {},

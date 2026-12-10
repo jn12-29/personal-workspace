@@ -2,7 +2,7 @@
 
 自托管的个人规划与知识库。Planner 管理事项、日程与随想，Knowledge 支持 Markdown 笔记、多重归属、Agent 审阅及版本化公开发布。
 
-需要 Node.js 24+。在根目录运行 `npm ci`，再运行 `npm run build`。在不同终端分别启动应用。
+需要 Node.js 24+。在根目录运行 `npm ci`，再运行 `npm run build`。在不同终端分别启动应用。已有 Planner 生产进程的宿主机，可先用 `npm run dev -w apps/planner` 试用迁入版。正式切换流程见运维文档。
 
 ```sh
 npm start -w apps/planner

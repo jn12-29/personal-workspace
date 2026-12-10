@@ -3,7 +3,7 @@
 Install or upgrade with Node.js 24 or later.
 
 ```sh
-npm install -g https://github.com/jn12-29/personal-planner/releases/latest/download/planner-cli.tgz
+npm install -g ./planner-cli.tgz
 ```
 
 On the first connection, run the guided setup and enter the workspace address

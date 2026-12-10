@@ -1,0 +1,1 @@
+{"name":"@personal-knowledge/cli","version":"1.0.0","type":"module","license":"MIT","engines":{"node":">=24"},"bin":{"knowledge":"knowledge.js"},"files":["knowledge.js","connection.js","setup.js","help.js"]}

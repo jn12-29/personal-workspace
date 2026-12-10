@@ -1,0 +1,9 @@
+server:
+  bind: 127.0.0.1
+  port: 5183
+  allowedIps: [127.0.0.1]
+  hostnames: [localhost]
+  # loopbackProxyOrigin: https://knowledge.example.com
+storage:
+  dataDir: /absolute/path/to/knowledge-private
+  backupDir: /absolute/path/to/knowledge-backups

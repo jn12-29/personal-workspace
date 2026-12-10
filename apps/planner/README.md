@@ -8,12 +8,12 @@ Personal Planner is a self-hosted, single-user workspace for tasks, notes and sc
 
 ## 在 Mac 上开始使用
 
-安装 Node.js 24 或更新版本。打开最新正式版，下载并解压 `Source code`，在解压后的目录中运行以下命令。 [最新正式版](https://github.com/jn12-29/personal-planner/releases/latest)
+安装 Node.js 24 或更新版本。从 Workspace 根目录或独立 Planner 服务包的解压目录运行以下命令。
 
 ```sh
-npm ci
-npm run build
-npm start
+npm ci -w apps/planner
+npm run build -w apps/planner
+npm start -w apps/planner
 ```
 
 首次启动使用空工作区，打开 [本机工作区](http://127.0.0.1:5173/)。数据保存在 `~/Library/Application Support/Personal Planner/Production/`，更新时继续使用同一数据目录。
@@ -27,7 +27,7 @@ npm start
 在能打开工作区的设备上安装与服务端同版本的 CLI。重装会保留已验证的连接设置。
 
 ```sh
-npm install -g https://github.com/jn12-29/personal-planner/releases/latest/download/planner-cli.tgz
+npm install -g ./apps/planner/release/planner-cli.tgz
 ```
 
 首次运行 `planner config`，输入浏览器使用的工作区地址。CLI 会检查连通性，按需推荐认证并引导验证。也可以从网页「设置 → Personal Agent」复制带地址的连接命令。

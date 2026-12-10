@@ -1,6 +1,6 @@
 # Personal Planner 验收
 
-[产品验收矩阵](../design/PRODUCT_SPEC.md#验收矩阵) · [GitHub Verify](https://github.com/jn12-29/personal-planner/actions/workflows/ci.yml) · [正式版测试结果](https://github.com/jn12-29/personal-planner/releases/latest)
+[产品验收矩阵](../design/PRODUCT_SPEC.md#验收矩阵) · [Workspace Verify](../../../.github/workflows/ci.yml)
 
 ## 复现
 

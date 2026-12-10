@@ -8,7 +8,7 @@
 
 ## 通过 Tailscale 运行
 
-在宿主 Mac 的源码目录运行以下命令。已有配置会保留。 [生产配置示例](../config/production.example.yaml)
+在宿主 Mac 的 apps/planner 目录运行以下命令。已有配置会保留。 [生产配置示例](../config/production.example.yaml)
 
 ```sh
 planner_config="$HOME/Library/Application Support/Personal Planner/Production/production.yaml"
@@ -158,15 +158,7 @@ npm run restore -- --preserve-schema "/absolute/path/to/pre-upgrade-snapshot"
 
 维护者按 SemVer 标识发布内容。修复用 patch，新增功能用 minor，破坏性变更用 major。预发行使用 `X.Y.Z-rc.N`。开发、测试和文档针对当前版本。 [长期开发原则](../AGENTS.md#长期开发原则)
 
-服务端和网页显示根目录 `package.json` 的版本，CLI 显示 `cli/package.json` 的版本。以根目录清单为准，在仓库根目录执行以下命令。把示例中的 `minor` 换成所需级别或目标版本，例如 `1.3.0-rc.1`。npm 会同步根目录的 `package-lock.json`，再用同一个版本更新 CLI 清单。
-
-```sh
-npm version minor --no-git-tag-version
-planner_version=$(node -p 'require("./package.json").version')
-npm --prefix ./cli version "$planner_version" --no-git-tag-version
-```
-
-版本改动随源码提交。GitHub Verify 在推送到 `main` 或发起 PR 时运行，打包脚本自动核对服务端、CLI 清单及 tarball 元数据的版本。发布者在核对候选 commit 后创建 `v<version>` tag。本地试用构建沿用清单中声明的版本，可用 `planner doctor` 读取 CLI 和服务端版本。
+服务端、网页与 CLI 使用同一应用版本。在 Workspace 根目录更新 apps/planner/package.json、apps/planner/cli/package.json 和根锁文件。正式标签为 planner-vX.Y.Z。运行 `planner doctor` 可核对安装版本。
 
 ### 构建与发布
 
@@ -179,6 +171,4 @@ npm install -g --prefix /absolute/path/to/empty-prefix ./release/planner-cli.tgz
 /absolute/path/to/empty-prefix/bin/planner --version
 ```
 
-发布说明包含 commit、最低 Node 版本、接口与配置变更、安装和恢复步骤。正式部署验收和对应提交的 Verify 均通过后，将对应 tag 的源码及同一份 `planner-cli.tgz`、`SHA256SUMS` 发布到 GitHub。让 `latest` 指向生产正式版，使网页的 CLI 安装入口提供匹配版本。已发布版本的修改使用新版本号。公开前核查仓库历史、附件、截图和许可证。
-
-正式版发布后，在无登录凭据的环境验证 README 的安装命令。每个已发布的预发行版使用该版附件链接，路径为 `releases/download/TAG/planner-cli.tgz`，其中 `TAG` 是发行页面显示的 tag。 [GitHub Releases](https://github.com/jn12-29/personal-planner/releases)
+发布说明包含 commit、最低 Node 版本、接口与配置变更、安装和恢复步骤。服务设置页提供本实例的 CLI 下载。正式部署验收后发布对应版本标签。[Workspace 发行流程](../../../docs/OPERATIONS.md#版本与-github-releases)

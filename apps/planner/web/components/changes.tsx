@@ -156,7 +156,7 @@ export function AgentSettings() {
       <p>CLI 会先验证连接，再按需提示在终端输入凭证。</p>
       <a
         className="button quiet"
-        href="https://github.com/jn12-29/personal-planner/releases"
+        href="/install/cli.tgz"
         target="_blank"
         rel="noreferrer"
       >
@@ -164,7 +164,7 @@ export function AgentSettings() {
       </a>
       <a
         className="button quiet"
-        href="https://github.com/jn12-29/personal-planner/blob/main/docs/AGENT_GUIDE.md#开始使用"
+        href="/install/agent-guide"
         target="_blank"
         rel="noreferrer"
       >

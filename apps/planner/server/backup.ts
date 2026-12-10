@@ -15,7 +15,7 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { backup } from "node:sqlite";
-import lockfile from "proper-lockfile";
+
 import { z } from "zod";
 import { addDays } from "../shared/dates.ts";
 import type { BackupStatus } from "../shared/model.ts";
@@ -55,20 +55,8 @@ const manifestSchema = z.strictObject({
 type Manifest = z.infer<typeof manifestSchema>;
 type Reason = Manifest["reason"];
 
-export async function lockData(directory: string) {
-  await mkdir(directory, { recursive: true });
-  try {
-    return await lockfile.lock(directory, { stale: 10000, update: 3000 });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ELOCKED") {
-      throw new Error(
-        "The data directory is in use. Stop the running service before restoring or starting another instance.",
-      );
-    }
-    throw error;
-  }
-}
-
+export { lockData } from "../../../packages/runtime/lock.ts";
+import { lockData } from "../../../packages/runtime/lock.ts";
 export async function backupStatus(storage: Storage): Promise<BackupStatus> {
   try {
     return JSON.parse(

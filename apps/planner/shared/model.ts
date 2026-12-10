@@ -199,22 +199,7 @@ export function itemPath(item: Item, items: ReadonlyMap<string, Item>): Item[] {
   return path.reverse();
 }
 
-export function uuid(): string {
-  // getRandomValues is available on the HTTP Tailnet origin as well as HTTPS.
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 15) | 64;
-  bytes[8] = (bytes[8] & 63) | 128;
-  const hex = Array.from(bytes, (value) =>
-    value.toString(16).padStart(2, "0"),
-  ).join("");
-  return [
-    hex.slice(0, 8),
-    hex.slice(8, 12),
-    hex.slice(12, 16),
-    hex.slice(16, 20),
-    hex.slice(20),
-  ].join("-");
-}
+export { uuid } from "../../../packages/ui/uuid.ts";
 
 export const recordHeading = (body: string) =>
   Array.from(body.trim().split(/\r?\n/, 1)[0]).slice(0, 96).join("");

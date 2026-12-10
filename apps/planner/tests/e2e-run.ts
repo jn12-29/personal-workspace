@@ -7,7 +7,12 @@ const assets = await mkdtemp(join(tmpdir(), "xu-release-build-"));
 try {
   const vite = spawnSync(
     process.execPath,
-    [new URL("bin/vite.js", import.meta.resolve("vite/package.json")).pathname, "build", "--outDir", assets],
+    [
+      new URL("bin/vite.js", import.meta.resolve("vite/package.json")).pathname,
+      "build",
+      "--outDir",
+      assets,
+    ],
     { stdio: "inherit" },
   );
   if (vite.status !== 0) process.exitCode = vite.status ?? 1;
@@ -15,7 +20,8 @@ try {
     const playwright = spawnSync(
       process.execPath,
       [
-        new URL("cli.js", import.meta.resolve("@playwright/test/package.json")).pathname,
+        new URL("cli.js", import.meta.resolve("@playwright/test/package.json"))
+          .pathname,
         "test",
         ...process.argv.slice(2),
       ],

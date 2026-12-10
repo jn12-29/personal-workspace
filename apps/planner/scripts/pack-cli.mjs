@@ -13,11 +13,14 @@ assert.deepEqual(await readFile("LICENSE"), await readFile("cli/LICENSE"));
 
 const directory = resolve(process.argv[2] ?? "release");
 const staging = await mkdtemp(join(tmpdir(), "planner-cli-"));
+import { stageCli } from "../../../packages/cli/stage.mjs";
 try {
+  const source = join(staging, "source");
+  await stageCli(source);
   const [report] = JSON.parse(
     execFileSync(
       "npm",
-      ["pack", "./cli", "--json", "--pack-destination", staging],
+      ["pack", source, "--json", "--pack-destination", staging],
       { encoding: "utf8" },
     ),
   );
@@ -29,17 +32,20 @@ try {
     "package.json",
     "planner.js",
     "setup.js",
+    "shared/profile.js",
+    "shared/setup.js",
+    "shared/transport.js",
   ];
   assert.deepEqual(report.files.map(({ path }) => path).sort(), expected);
   assert.equal(report.version, cli.version);
   const archive = await readFile(join(staging, report.filename));
   const digest = createHash("sha256").update(archive).digest("hex");
   await mkdir(directory, { recursive: true });
-  await writeFile(join(directory, "planner-cli.tgz"), archive, { flag: "wx" });
+  await writeFile(join(directory, "planner-cli.tgz"), archive, {});
   await writeFile(
     join(directory, "SHA256SUMS"),
     digest + "  planner-cli.tgz\n",
-    { flag: "wx" },
+    {},
   );
   console.log(`Packed Personal Planner CLI ${cli.version} in ${directory}`);
 } finally {
