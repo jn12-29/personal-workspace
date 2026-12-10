@@ -1,0 +1,22 @@
+{
+  "name": "personal-workspace",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "workspaces": [
+    "apps/planner",
+    "apps/knowledge"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "npm run test:e2e --workspaces --if-present",
+    "pack:cli": "npm run pack:cli --workspaces --if-present",
+    "check:update": "npm run check:update --workspaces --if-present"
+  }
+}

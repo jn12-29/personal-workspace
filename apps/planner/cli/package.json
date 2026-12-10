@@ -1,0 +1,25 @@
+{
+  "name": "@personal-planner/cli",
+  "version": "4.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Command-line client for a self-hosted Personal Planner workspace",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "bin": {
+    "planner": "planner.js"
+  },
+  "files": [
+    "planner.js",
+    "help.js",
+    "connection.js",
+    "setup.js"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jn12-29/personal-planner.git",
+    "directory": "cli"
+  }
+}
