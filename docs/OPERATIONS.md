@@ -24,12 +24,9 @@ npm run check:update
 
 各应用均可加 `-w apps/planner` 或 `-w apps/knowledge` 单独执行。独立安装产物在对应的 apps/应用名/release 下。安装到其他设备时使用匹配服务版本的 CLI。公开阅读进程读发布投影，私有数据库、配置和备份仅归对应管理账户使用。
 
-## Planner 正式切换
+## 服务升级
 
-1. 在原 Planner 创建在线快照。另用隔离配置、端口与数据目录试恢复，启动迁入版，检查原有内容、Agent 查询和修订。
-2. 停止旧 launchd 任务。沿用原生产 YAML、数据库目录、TLS、端口和 Tunnel 来源，把程序入口改为新发行目录的 apps/planner/server/cli.js，重新加载原服务标签。
-3. 检查原本机、Tailnet 和公网入口，用安装包中的 planner 执行 doctor。原代码仓库可供回退。若一次升级包含数据库迁移，回退时使用与原程序匹配的切换前快照。
-4. 核验生产、备份和 Verify 后按应用建立 Release。发布基础设施由仓库所有者配置远端和权限。
+升级前创建在线快照，在隔离目录和端口试恢复，检查业务数据、修订及 Agent 查询。停止对应的 launchd 任务，更新服务目录及 CLI，沿用生产配置和数据目录。重新加载服务后，检查本机、Tailnet 和公网入口，运行对应 CLI 的 doctor。回滚时使用与目标版本匹配的快照。
 
 ## 版本与 GitHub Releases
 
