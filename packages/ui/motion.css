@@ -1,0 +1,197 @@
+/* Feedback starts at contact. Larger changes settle over a longer distance. */
+:root {
+  --press: 65ms;
+  --fast: 110ms;
+  --standard: 170ms;
+  --layout: 210ms;
+  --panel: 240ms;
+  --out: cubic-bezier(0.2, 0.78, 0.2, 1);
+  --in: cubic-bezier(0.35, 0, 0.8, 0.4);
+}
+
+:where(button, summary, a, .button, .tab, .ws-tab, .tree-row, .divider, .row) {
+  transition:
+    background-color var(--fast) var(--out),
+    color var(--fast) var(--out),
+    border-color var(--fast) var(--out),
+    opacity var(--fast) var(--out),
+    scale var(--fast) var(--out);
+}
+:where(input, textarea, select, .capture, .search, .check-ring) {
+  transition:
+    border-color var(--fast) var(--out),
+    background-color var(--fast) var(--out),
+    box-shadow var(--fast) var(--out);
+}
+:where(
+  .count-pill,
+  .record-meta,
+  .section-heading small,
+  .tree-record-toggle,
+  .nav-link small,
+  .service-version,
+  .tree-head small
+) {
+  font-variant-numeric: tabular-nums;
+}
+:where(
+    .tree-toggle,
+    .twisty,
+    .project-row > button:first-child,
+    .section-toggle,
+    .journal-expand,
+    .theme-selector button
+  )
+  > svg {
+  transition:
+    rotate var(--standard) var(--out),
+    color var(--fast) var(--out);
+}
+:is(.tree-toggle, .twisty, .project-row button)[aria-expanded="true"]
+  > svg.lucide-chevron-right {
+  rotate: 90deg;
+}
+:where(.section-toggle[aria-expanded="false"]) > svg {
+  rotate: -90deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, .button, summary):not(
+      :disabled,
+      .scrim,
+      .veil,
+      [draggable="true"],
+      .drag-handle
+    ):active {
+    transition-duration: var(--press);
+    scale: 0.982;
+  }
+  :where(.icon, .icon-button, .tree-toggle, .twisty, .ws-rail button):not(
+      :disabled
+    ):active {
+    scale: 0.94;
+  }
+  :where(
+    .review-card > [role="alert"],
+    .capture-alternatives,
+    .tree-record-list,
+    .tree li > ul,
+    .editor,
+    .article-head,
+    .page-heading h1,
+    .row-menu[open] > .popup,
+    .reader > article,
+    .empty,
+    .field-error,
+    .first-tip,
+    .batch-bar,
+    .inline-confirm
+  ) {
+    animation: ui-reveal var(--standard) var(--out);
+  }
+  :where(.ws-tab, .tab, .pane:not([hidden]), .knowledge-settings) {
+    animation: ui-fade var(--fast) var(--out);
+  }
+  :where(.toast, .feedback) {
+    animation: ui-notice var(--standard) var(--out);
+  }
+  :where(.check-ring svg, .motion-number) {
+    animation: ui-mark var(--standard) var(--out);
+  }
+  :where(dialog[open]) {
+    animation: ui-dialog var(--standard) var(--out);
+  }
+  dialog[open]::backdrop,
+  :where(.veil, .scrim) {
+    animation: ui-fade var(--standard) var(--out);
+  }
+  :where(.main-body > .inspector, .inspect-wrap) {
+    animation: ui-panel var(--panel) var(--out);
+  }
+  :where(.ws-side) {
+    --direction: -1;
+    animation: ui-panel var(--layout) var(--out);
+  }
+  :where(.pending-label, .delayed-status) {
+    animation: ui-fade var(--fast) var(--out) 150ms backwards;
+  }
+  :is(.feedback, .toast)[data-expiring] {
+    animation:
+      ui-notice var(--standard) var(--out),
+      ui-notice var(--fast) var(--in) calc(var(--lifetime) - var(--fast))
+        reverse forwards;
+  }
+  .notice-timer {
+    display: block;
+    position: absolute;
+    inset: auto 10px 3px;
+    height: 2px;
+    border-radius: 1px;
+    background: currentColor;
+    opacity: 0.55;
+    pointer-events: none;
+    transform-origin: left;
+    animation: ui-elapse var(--lifetime) linear forwards;
+  }
+}
+.motion-number {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+@keyframes ui-elapse {
+  to {
+    scale: 0 1;
+  }
+}
+@keyframes ui-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ui-reveal {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+@keyframes ui-notice {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@keyframes ui-mark {
+  from {
+    opacity: 0.2;
+    scale: 0.86;
+  }
+}
+@keyframes ui-dialog {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+    scale: 0.985;
+  }
+}
+@keyframes ui-panel {
+  from {
+    opacity: 0;
+    translate: calc(var(--direction, 1) * 12px) 0;
+  }
+}
+
+/* Never interpolate direct manipulation, including its drop targets. */
+[data-planner-drag] :is(.row, button, .date-badge),
+[data-resizing] .divider {
+  transition: none;
+  scale: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  dialog::backdrop {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

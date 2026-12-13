@@ -1,5 +1,6 @@
+import { Notice } from "../../../../packages/ui/notice.tsx";
 import { recordHeading } from "../../shared/model.ts";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ChevronRight, Search } from "lucide-react";
 import type { Payload } from "../../shared/commands.ts";
 import {
@@ -735,8 +736,6 @@ export function SyncPanel({
   );
 }
 
-const feedbackDuration = 4000;
-
 export function Feedback({
   value,
   onUndo,
@@ -744,45 +743,13 @@ export function Feedback({
   value: { id: number; text: string; undo: boolean; error?: boolean };
   onUndo: () => void;
 }) {
-  const [paused, setPaused] = useState(false);
-  useEffect(() => {
-    if (paused || value.error) return;
-    const timer = window.setTimeout(
-      () => workspace.dismiss(),
-      feedbackDuration,
-    );
-    return () => clearTimeout(timer);
-  }, [value.id, paused, value.error]);
   return (
-    <div
+    <Notice
       className="feedback"
-      onFocus={(event) => setPaused(event.target.matches(":focus-visible"))}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget))
-          setPaused(false);
-      }}
-    >
-      <span role={value.error ? "alert" : "status"}>{value.text}</span>
-      {value.undo && (
-        <button type="button" className="button quiet" onClick={onUndo}>
-          撤销
-        </button>
-      )}
-      <button
-        type="button"
-        className="button quiet"
-        aria-label="关闭提示"
-        onClick={() => workspace.dismiss()}
-      >
-        关闭
-      </button>
-      {!paused && !value.error && (
-        <span
-          className="feedback-countdown"
-          style={{ animationDuration: feedbackDuration + "ms" }}
-          aria-hidden="true"
-        />
-      )}
-    </div>
+      text={value.text}
+      error={value.error}
+      undo={value.undo ? onUndo : undefined}
+      dismiss={() => workspace.dismiss()}
+    />
   );
 }

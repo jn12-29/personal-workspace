@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ChevronDown, ChevronRight, FileText, Folder } from "lucide-react";
+import { ChevronRight, FileText, Folder } from "lucide-react";
 import { type Row, type Apply } from "./client.ts";
 export function Tree({
   rows,
@@ -99,7 +99,7 @@ export function Tree({
                   })
                 }
               >
-                {collapsed ? <ChevronRight /> : <ChevronDown />}
+                <ChevronRight />
               </button>
             ) : (
               <span className="spacer" />

@@ -24,6 +24,8 @@ npm start -w apps/planner
 
 需要让手机或其他电脑连接时，按示例创建配置文件。 [Tailscale 配置](docs/OPERATIONS.md#通过-tailscale-运行) · [后台运行、升级和备份恢复](docs/OPERATIONS.md)
 
+「设置」可切换跟随系统、浅色或深色。工作区与本机时区不同时，可直接使用本机时区。
+
 在「设置 → 服务信息」点击「网络测速」，可检查到当前工作区的 HTTP 延迟和近似下载、上传速率。
 
 ## 连接 Shell Agent

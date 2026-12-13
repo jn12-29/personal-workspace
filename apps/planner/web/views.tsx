@@ -1,3 +1,5 @@
+import { ThemeSelector } from "../../../packages/ui/theme.tsx";
+import { Timezone } from "./components/timezone.tsx";
 import type { JournalScope } from "../shared/records.ts";
 import {
   Fragment,
@@ -15,13 +17,7 @@ import {
   NotebookPen,
   Plus,
 } from "lucide-react";
-import {
-  addDays,
-  addMonths,
-  localDay,
-  prettyDate,
-  validTimezone,
-} from "../shared/dates.ts";
+import { addDays, addMonths, localDay, prettyDate } from "../shared/dates.ts";
 import {
   active,
   labels,
@@ -1282,8 +1278,7 @@ export function SettingsView({
   const [busy, setBusy] = useState(false);
   const [last, setLast] = useState<BackupStatus>();
   const [backupError, setBackupError] = useState("");
-  const [zone, setZone] = useState(timezone);
-  const [zoneError, setZoneError] = useState("");
+
   const [clear, setClear] = useState(false);
 
   return (
@@ -1291,61 +1286,22 @@ export function SettingsView({
       {agentInfo}
       <section>
         <h2>外观</h2>
-        <label className="setting-row">
-          主题
-          <select
+        <div className="setting-row">
+          <strong>主题</strong>
+          <ThemeSelector
             value={theme}
-            onChange={(event) => {
-              void workspace.enqueue({
-                kind: "settings",
-                theme: event.target.value as typeof theme,
-              });
-            }}
-          >
-            <option value="system">跟随系统</option>
-            <option value="light">浅色</option>
-            <option value="dark">深色</option>
-          </select>
-        </label>
+            change={(theme) =>
+              void workspace.enqueue({ kind: "settings", theme })
+            }
+          />
+        </div>
       </section>
       <section>
         <h2>日期与时区</h2>
-        <form
-          className="setting-row"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!validTimezone(zone)) {
-              setZoneError("请选择有效的 IANA 时区。");
-              return;
-            }
-            setZoneError("");
-            void workspace.enqueue({ kind: "settings", timezone: zone });
-          }}
-        >
-          <label>
-            工作区时区
-            <input
-              list="timezones"
-              value={zone}
-              onChange={(event) => setZone(event.target.value)}
-            />
-          </label>
-          <datalist id="timezones">
-            {Intl.supportedValuesOf("timeZone").map((name) => (
-              <option value={name} key={name} />
-            ))}
-          </datalist>
-          {zone !== timezone && (
-            <button className="button primary" type="submit">
-              更新时区
-            </button>
-          )}
-        </form>
-        {zoneError && (
-          <p className="field-error" role="alert">
-            {zoneError}
-          </p>
-        )}
+        <Timezone
+          timezone={timezone}
+          save={(timezone) => workspace.enqueue({ kind: "settings", timezone })}
+        />
       </section>
       <section>
         <h2>数据与备份</h2>

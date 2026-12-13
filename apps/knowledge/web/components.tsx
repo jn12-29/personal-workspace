@@ -15,6 +15,7 @@ export function Modal({
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
+    dialog.querySelector<HTMLInputElement>("[data-dialog-focus]")?.focus();
     return () => dialog.close();
   }, []);
   return (

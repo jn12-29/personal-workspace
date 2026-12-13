@@ -22,10 +22,14 @@ export function Home({
   data,
   recent,
   error,
+  loading,
+  retry,
 }: {
   data: Data;
   recent: string[];
   error: string;
+  loading: boolean;
+  retry: () => void;
 }) {
   const { items, notes, links, open } = data;
   const state = useWorkspace();
@@ -80,24 +84,24 @@ export function Home({
           <p>今天没有待处理的事项。</p>
         ) : (
           tasks.slice(0, 8).map((i) => {
+            const needsReview =
+              (groups.get(i.id) ?? []).some(active) ||
+              i.lifecycle === "waiting";
             const detail = () => open(plan({ view: "plan", item: i.id }));
             return (
               <div className="task" key={i.id}>
                 <button
-                  className="check"
-                  aria-label={"完成 " + i.title}
+                  className={needsReview ? "review-task" : "check"}
+                  aria-label={(needsReview ? "查看 " : "完成 ") + i.title}
                   onClick={() => {
-                    if (
-                      (groups.get(i.id) ?? []).some(active) ||
-                      i.lifecycle === "waiting"
-                    ) {
+                    if (needsReview) {
                       detail();
                       return;
                     }
                     void workspace.enqueue({ kind: "complete", id: i.id });
                   }}
                 >
-                  <Check />
+                  {needsReview ? <ArrowUpRight /> : <Check />}
                 </button>
                 <button className="line" onClick={detail}>
                   <span>{i.title}</span>
@@ -122,7 +126,14 @@ export function Home({
           </button>
         </header>
         {error ? (
-          <p>{error}</p>
+          <p role="alert">
+            {error}
+            <button onClick={retry}>重试</button>
+          </p>
+        ) : loading && recent.length ? (
+          <p className="delayed-status" role="status">
+            正在读取最近访问…
+          </p>
         ) : !reads.length ? (
           <p>在工作区打开的笔记会显示在这里。</p>
         ) : (
@@ -147,7 +158,7 @@ export function Home({
           </button>
         </header>
         <div className="shortcuts">
-          {projects.length ? (
+          {state.status !== "ready" ? null : projects.length ? (
             projects.map(
               (p) =>
                 p && (

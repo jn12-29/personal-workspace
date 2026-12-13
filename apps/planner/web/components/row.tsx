@@ -10,7 +10,6 @@ import {
   ArrowUp,
   CalendarDays,
   Check,
-  ChevronDown,
   ChevronRight,
   Clock3,
   Flag,
@@ -258,7 +257,7 @@ export function Row({
             aria-label={(expanded ? "折叠 " : "展开 ") + item.title}
             onClick={expand}
           >
-            {expanded ? <ChevronDown /> : <ChevronRight />}
+            <ChevronRight />
           </button>
         ) : (
           <span className="tree-toggle placeholder" />
@@ -511,18 +510,34 @@ export function Rows({ children }: { children: ReactNode }) {
       (row) =>
         top + row.offsetTop > -80 && top + row.offsetTop < innerHeight + 80,
     );
-    for (const row of visible) {
-      const old = before.get(row.dataset.row!);
-      const current = positions.get(row.dataset.row!)!;
-      if (old === current) continue;
+    const style = getComputedStyle(document.documentElement);
+    const duration = parseFloat(style.getPropertyValue("--layout"));
+    const easing = style.getPropertyValue("--out").trim();
+    const changes = visible.map((row) => {
+      const id = row.dataset.row!;
+      const old = before.get(id);
+      const current = positions.get(id)!;
+      const active = row.getAnimations().find((a) => a.id === "row-position");
+      const shift = active
+        ? new DOMMatrix(getComputedStyle(row).transform).m42
+        : 0;
+      return {
+        row,
+        active,
+        delta: old === undefined ? null : old - current + shift,
+      };
+    });
+    for (const { row, active, delta } of changes) {
+      if (!delta && delta !== null) continue;
+      active?.cancel();
       row.animate(
-        old === undefined
+        delta === null || Math.abs(delta) > innerHeight
           ? [{ opacity: 0.45 }, { opacity: 1 }]
           : [
-              { transform: `translateY(${old - current}px)` },
+              { transform: "translateY(" + delta + "px)" },
               { transform: "none" },
             ],
-        { duration: 180, easing: "cubic-bezier(.2,.8,.2,1)" },
+        { id: "row-position", duration, easing },
       );
     }
   }, [children]);

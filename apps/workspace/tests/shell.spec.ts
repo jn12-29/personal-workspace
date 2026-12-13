@@ -177,3 +177,103 @@ test("Planner sidebar opens a linked record without losing its branch", async ({
     await s.stop();
   }
 });
+
+test("Cancel a resize or clear a search without losing the current view", async ({
+  page,
+}, info) => {
+  const s = await services();
+  try {
+    const mobile = info.project.name === "mobile";
+    await page.emulateMedia({
+      colorScheme: "dark",
+      reducedMotion: mobile ? "reduce" : "no-preference",
+    });
+    await page.goto(s.origin);
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    if (mobile) {
+      await page.setViewportSize({ width: 320, height: 680 });
+      await button("知识库").tap();
+      const input = page.getByLabel("搜索知识库");
+      await input.fill("阅读");
+      await input.press("Escape");
+      await expect(input).toHaveValue("");
+      await input.press("Escape");
+      await expect(button("切换侧栏")).toBeFocused();
+      await expect(page.locator(".ws-side")).toBeHidden();
+    } else {
+      await button("知识库").click();
+      await page.locator(".slot .new-note").click();
+      await page.getByLabel("笔记标题").fill("长文");
+      await button("创建并编辑").click();
+      const editor = page.locator(".cm-content");
+      await editor.fill(
+        "长文编辑测试，保留草稿与光标位置。"
+          .repeat(5)
+          .concat("\n")
+          .repeat(1200),
+      );
+      await button("左右分屏").click();
+      const bar = page.getByRole("separator", { name: "调整分屏宽度" });
+      const box = (await bar.boundingBox())!;
+      await page.mouse.move(box.x + 2, box.y + 60);
+      await page.mouse.down();
+      await page.evaluate(() => {
+        const sample = { frames: [] as number[], tasks: 0 };
+        const observer = new PerformanceObserver(
+          (list) => (sample.tasks += list.getEntries().length),
+        );
+        observer.observe({ type: "longtask" });
+        let last = 0;
+        function frame(t: number) {
+          if (last) sample.frames.push(t - last);
+          last = t;
+          if (document.querySelector("[data-resizing]"))
+            requestAnimationFrame(frame);
+          else observer.disconnect();
+        }
+        requestAnimationFrame(frame);
+        Object.assign(window, { sample });
+      });
+      await page.mouse.move(box.x + 122, box.y + 60, { steps: 40 });
+      await page.mouse.move(box.x - 72, box.y + 60, { steps: 60 });
+      await expect(bar).not.toHaveAttribute("aria-valuenow", "50");
+      await page.keyboard.press("Escape");
+      await page.mouse.up();
+      await expect(bar).toHaveAttribute("aria-valuenow", "50");
+      const sample = await page.evaluate(
+        () =>
+          (window as unknown as { sample: { frames: number[]; tasks: number } })
+            .sample,
+      );
+      const frames = sample.frames.sort((a, b) => a - b);
+      console.log(
+        "SPLIT_RESIZE",
+        JSON.stringify({
+          frames: frames.length,
+          p95: frames[Math.floor(frames.length * 0.95)],
+          max: frames.at(-1),
+          longTasks: sample.tasks,
+        }),
+      );
+      await bar.press("Shift+ArrowRight");
+      await expect(bar).toHaveAttribute("aria-valuenow", "60");
+      await bar.dblclick();
+      await expect(bar).toHaveAttribute("aria-valuenow", "50");
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width: 840, height: 800 });
+      await expect(page.locator(".ws-side")).toBeHidden();
+      await expect(page.locator(".pane:visible")).toHaveCount(2);
+    }
+    await page.screenshot({ path: info.outputPath("compact.png") });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  } finally {
+    await page.context().close();
+    await s.stop();
+  }
+});

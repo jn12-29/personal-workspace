@@ -110,19 +110,22 @@ export function usePlannerDrag(handlers: Handlers) {
     }
     function scroll() {
       if (!gesture?.dragging) return;
+      frame = 0;
       const { x, y, source } = gesture;
       const horizontal = document
         .elementFromPoint(x, y)
         ?.closest<HTMLElement>(".timeline-scroll");
+      let lateral = 0;
       if (horizontal) {
         const { left, right } = horizontal.getBoundingClientRect();
-        horizontal.scrollLeft += edgeSpeed(x, left, right);
+        lateral = edgeSpeed(x, left, right);
+        if (lateral) horizontal.scrollLeft += lateral;
       }
       const speed = edgeSpeed(y, 0, innerHeight);
       if (speed)
         (handlers.root.current?.closest(".pane") ?? window).scrollBy(0, speed);
       paint(dropTarget(source, x, y));
-      frame = requestAnimationFrame(scroll);
+      if (lateral || speed) frame = requestAnimationFrame(scroll);
     }
     function down(event: PointerEvent) {
       if (!event.isPrimary || event.button !== 0 || gesture) return;
@@ -161,16 +164,16 @@ export function usePlannerDrag(handlers: Handlers) {
         gesture.dragging = true;
         gesture.node.dataset.dragging = "";
         document.body.dataset.plannerDrag = gesture.source.kind;
-        frame = requestAnimationFrame(scroll);
       }
       event.preventDefault();
-      paint(dropTarget(gesture.source, gesture.x, gesture.y));
+      if (!frame) frame = requestAnimationFrame(scroll);
     }
     function reset() {
       if (gesture) delete gesture.node.dataset.dragging;
       delete document.body.dataset.plannerDrag;
       gesture = undefined;
       cancelAnimationFrame(frame);
+      frame = 0;
       clearTarget();
     }
     function up(event: PointerEvent) {

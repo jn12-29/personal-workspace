@@ -1,3 +1,4 @@
+@import "./motion.css";
 :root {
   color-scheme: light;
   --background: #f7f7f4;
@@ -13,12 +14,6 @@
   --good: #267752;
   --danger: #a82f36;
   --shadow: 0 14px 46px #252b302b;
-  --fast: 100ms;
-  --standard: 180ms;
-  --layout: 220ms;
-  --panel: 240ms;
-  --out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --in-out: cubic-bezier(0.4, 0, 0.2, 1);
   font-family:
     -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei",
     "Noto Sans CJK SC", system-ui, sans-serif;

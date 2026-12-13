@@ -46,9 +46,6 @@ summary {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
-button:active:not(:disabled) {
-  transform: scale(0.98);
-}
 button svg,
 summary svg,
 .drag-handle svg,
@@ -128,10 +125,6 @@ h3,
   min-height: 36px;
   border-radius: 8px;
   padding: 6px 10px;
-  transition:
-    background-color var(--fast) var(--out),
-    color var(--fast) var(--out),
-    transform var(--fast) var(--out);
   vertical-align: middle;
   text-decoration: none;
   text-align: center;
@@ -492,10 +485,6 @@ kbd {
 .section-toggle svg {
   width: 14px;
   color: var(--muted);
-  transition: transform var(--standard) var(--out);
-}
-.section-toggle[aria-expanded="false"] svg {
-  transform: rotate(-90deg);
 }
 .indicator {
   display: inline-block;
@@ -518,7 +507,6 @@ kbd {
   align-items: center;
   gap: 7px;
   min-width: 0;
-  transition: background var(--fast) var(--out);
 }
 .depth-1 {
   --depth: 1;
@@ -720,7 +708,6 @@ kbd {
   border-radius: 12px;
   padding: 5px;
   box-shadow: var(--shadow);
-  animation: appear var(--fast) var(--out);
 }
 .popup button,
 .popup .menu-group summary {
@@ -790,7 +777,6 @@ kbd {
   padding: 16px 20px 38px;
   background: var(--surface);
   border-left: 1px solid var(--border);
-  animation: enter-panel var(--panel) var(--out);
   z-index: 9;
 }
 .inspector-header {
@@ -1163,9 +1149,6 @@ kbd {
 .modal::backdrop {
   background: #15191a70;
 }
-.modal[open] {
-  animation: appear var(--standard) var(--out);
-}
 .modal-surface {
   background: var(--surface);
   border-radius: 16px;
@@ -1306,52 +1289,18 @@ kbd {
 .feedback .button:hover {
   background: #8884;
 }
-.feedback-countdown {
-  display: none;
+.feedback .icon-button {
+  color: inherit;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .feedback-countdown {
-    display: block;
-    position: absolute;
-    inset: auto 8px 3px;
-    height: 2px;
-    border-radius: 1px;
-    background: currentColor;
-    opacity: 0.55;
-    pointer-events: none;
-    transform-origin: left;
-    animation: feedback-countdown linear forwards;
-  }
-  @keyframes feedback-countdown {
-    to {
-      transform: scaleX(0);
-    }
-  }
+.feedback [role="alert"],
+.feedback [role="status"] {
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 .batch-bar:has(~ .feedback) {
   bottom: 72px;
 }
 
-@keyframes enter-panel {
-  from {
-    opacity: 0;
-    transform: translateX(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-@keyframes appear {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
 @media (max-width: 1120px) {
   .sidebar {
     width: 200px;
@@ -1531,19 +1480,6 @@ kbd {
     min-height: 44px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::after,
-  *::before {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-  button:active:not(:disabled) {
-    transform: none;
-  }
-}
-
 .capture-alternatives {
   display: flex;
   flex-wrap: wrap;

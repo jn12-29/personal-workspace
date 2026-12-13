@@ -28,9 +28,6 @@ button,
   border: 0;
   border-radius: 8px;
   text-decoration: none;
-  transition:
-    background-color var(--fast) var(--out),
-    color var(--fast) var(--out);
   min-height: 36px;
   padding: 6px 10px;
   cursor: pointer;
@@ -571,10 +568,19 @@ fieldset {
   display: flex;
   gap: 9px;
   align-items: center;
-  max-width: 94vw;
+  max-width: 94%;
+  width: max-content;
+  overflow-wrap: anywhere;
   z-index: 5;
 }
+fieldset[aria-busy] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
 .toast button {
+  flex: none;
   color: inherit;
   min-height: 28px;
 }
@@ -720,14 +726,22 @@ fieldset {
     display: flex;
   }
   .sidebar {
-    display: none;
+    visibility: hidden;
+    translate: -12px 0;
+    opacity: 0;
+    transition:
+      translate var(--layout) var(--out),
+      opacity var(--standard) var(--out),
+      visibility var(--layout);
     position: fixed;
     inset: 0 auto 0 0;
     width: min(85vw, 300px);
     z-index: 4;
   }
   .nav-open .sidebar {
-    display: flex;
+    visibility: visible;
+    translate: none;
+    opacity: 1;
   }
   .scrim {
     display: block;

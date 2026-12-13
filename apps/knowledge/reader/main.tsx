@@ -16,28 +16,53 @@ function Reader() {
   const [article, setArticle] = useState<Article>(),
     [topic, setTopic] = useState<Entry & { members: Entry[] }>(),
     [q, setQ] = useState(""),
+    [composing, compose] = useState(false),
+    [pending, wait] = useState(true),
+    [attempt, retry] = useState(0),
     [error, setError] = useState("");
   const [, kind, id] = location.pathname.split("/");
   useEffect(() => {
+    if (kind === "t" || composing) return;
     const c = new AbortController();
-    fetch("/catalog?q=" + encodeURIComponent(q), { signal: c.signal })
-      .then((r) => r.json())
-      .then(setCatalog)
+    wait(true);
+    setError("");
+    const timer = setTimeout(
+      async () => {
+        try {
+          const r = await fetch("/catalog?q=" + encodeURIComponent(q.trim()), {
+            signal: c.signal,
+          });
+          if (!r.ok) throw Error("目录暂时无法加载");
+          setCatalog(await r.json());
+        } catch {
+          if (!c.signal.aborted && !id) setError("目录暂时无法加载");
+        } finally {
+          if (!c.signal.aborted) wait(false);
+        }
+      },
+      q ? 150 : 0,
+    );
+    return () => {
+      clearTimeout(timer);
+      c.abort();
+    };
+  }, [q, kind, id, composing, attempt]);
+  useEffect(() => {
+    if (!id) return;
+    const c = new AbortController();
+    setError("");
+    fetch("/read/" + kind + "/" + id, { signal: c.signal })
+      .then((r) => {
+        if (!r.ok)
+          throw Error(r.status === 404 ? "该内容已撤回" : "内容暂时无法加载");
+        return r.json();
+      })
+      .then(kind === "t" ? setTopic : setArticle)
       .catch((e) => {
         if (!c.signal.aborted) setError(e.message);
       });
     return () => c.abort();
-  }, [q]);
-  useEffect(() => {
-    if (id)
-      fetch("/read/" + kind + "/" + id)
-        .then((r) => {
-          if (!r.ok) throw Error("该内容已撤回");
-          return r.json();
-        })
-        .then(kind === "t" ? setTopic : setArticle)
-        .catch((e) => setError(e.message));
-  }, [id, kind]);
+  }, [id, kind, attempt]);
   function nav(parent: string | null): React.ReactNode {
     return (
       <ul>
@@ -59,7 +84,11 @@ function Reader() {
         <a href="/">公开知识库</a>
         {topicId && <a href={"/t/" + encodeURIComponent(topicId)}>专题目录</a>}
       </header>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert">
+          {error} <button onClick={() => retry((n) => n + 1)}>重试</button>
+        </p>
+      )}
       {article ? (
         <article>
           <h1>{article.title}</h1>
@@ -89,30 +118,47 @@ function Reader() {
           <input
             aria-label="搜索公开知识"
             placeholder="搜索文章"
+            type="search"
+            onCompositionStart={() => compose(true)}
+            onCompositionEnd={() => compose(false)}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
-          {catalog.topics.length > 0 && (
-            <section>
-              <h2>专题</h2>
-              {catalog.topics.map((t) => (
-                <p key={t.id}>
-                  <a href={"/t/" + t.id}>{t.title}</a>
-                </p>
-              ))}
-            </section>
+          {error ? null : pending || composing ? (
+            <p role="status" className="delayed-status">
+              正在查找…
+            </p>
+          ) : (
+            <>
+              {catalog.topics.length > 0 && (
+                <section>
+                  <h2>专题</h2>
+                  {catalog.topics.map((t) => (
+                    <p key={t.id}>
+                      <a href={"/t/" + t.id}>{t.title}</a>
+                    </p>
+                  ))}
+                </section>
+              )}
+              <section>
+                <h2>文章</h2>
+                {catalog.articles.map((n) => (
+                  <p key={n.id}>
+                    <a href={"/n/" + n.id}>{n.title}</a>
+                  </p>
+                ))}
+                {!catalog.articles.length && (
+                  <p>{q.trim() ? "没有匹配的文章" : "暂无公开文章"}</p>
+                )}
+              </section>
+            </>
           )}
-          <section>
-            <h2>文章</h2>
-            {catalog.articles.map((n) => (
-              <p key={n.id}>
-                <a href={"/n/" + n.id}>{n.title}</a>
-              </p>
-            ))}
-            {!catalog.articles.length && <p>暂无公开文章</p>}
-          </section>
         </>
-      ) : null}
+      ) : error ? null : (
+        <p className="delayed-status" role="status">
+          正在打开…
+        </p>
+      )}
     </main>
   );
 }

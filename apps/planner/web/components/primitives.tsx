@@ -136,6 +136,7 @@ export function Capture({
       );
       return;
     }
+    if (global) input.current?.focus({ preventScroll: true });
     setRunning(true);
     const accepted = await workspace.enqueue(
       kind === "item"
@@ -164,8 +165,7 @@ export function Capture({
     setValue((current) => (current === value ? "" : current));
     setRemindOnHome(false);
     setError("");
-    onAdded?.();
-    if (global) input.current?.focus({ preventScroll: true });
+    if (input.current?.value === value) onAdded?.();
   };
   const label = recordFor
     ? "记一笔"
@@ -204,6 +204,16 @@ export function Capture({
           }}
           onKeyDown={(event) => {
             if (
+              event.key === "Escape" &&
+              !event.nativeEvent.isComposing &&
+              !value &&
+              onAdded
+            ) {
+              event.preventDefault();
+              onAdded();
+              return;
+            }
+            if (
               event.key === "Enter" &&
               !event.shiftKey &&
               !event.nativeEvent.isComposing &&
@@ -217,7 +227,7 @@ export function Capture({
         <button
           className="button primary capture-submit"
           type="submit"
-          disabled={running}
+          disabled={running || !value.trim()}
           aria-label={global || recordFor ? "记录" : label}
         >
           <Plus />
@@ -231,7 +241,7 @@ export function Capture({
               <button
                 type="button"
                 className="text-button"
-                disabled={running}
+                disabled={running || !value.trim()}
                 onClick={(event) => void submit(event, "item")}
               >
                 新建事项
@@ -239,7 +249,7 @@ export function Capture({
               <button
                 type="button"
                 className="text-button"
-                disabled={running}
+                disabled={running || !value.trim()}
                 onClick={(event) => void submit(event, "inbox")}
               >
                 记为待整理
@@ -250,7 +260,7 @@ export function Capture({
             <input
               type="checkbox"
               checked={remindOnHome}
-              disabled={running}
+              disabled={running || !value.trim()}
               onChange={(event) => setRemindOnHome(event.target.checked)}
             />
             在首页提醒
@@ -328,13 +338,17 @@ export function Section({
             <SectionToggle open={open} toggle={toggle}>
               {highlighted && <span className="indicator" />}
               {title}
-              <small>{count}</small>
+              <small className="motion-number" key={count}>
+                {count}
+              </small>
             </SectionToggle>
           </h2>
         ) : (
           <h2>
             {title}
-            <small>{count}</small>
+            <small className="motion-number" key={count}>
+              {count}
+            </small>
           </h2>
         )}
         {(actions || add) && (

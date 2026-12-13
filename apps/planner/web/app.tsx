@@ -343,7 +343,12 @@ export function App({ host }: { host?: Host }) {
     if (route.view !== "plan" && route.view !== "inbox")
       navigate({ view: "plan" });
     requestAnimationFrame(() =>
-      root.current?.querySelector<HTMLElement>("#quick-capture")?.focus(),
+      (host
+        ? root.current
+            ?.closest(".workspace")
+            ?.querySelector<HTMLElement>(".pane.selected #quick-capture")
+        : root.current?.querySelector<HTMLElement>("#quick-capture")
+      )?.focus(),
     );
   }
 
@@ -357,12 +362,24 @@ export function App({ host }: { host?: Host }) {
         event.target.closest("input,textarea,select,[contenteditable]");
       const major = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
+      if (document.querySelector("dialog[open]") && overlay?.kind !== "search")
+        return;
+      if (overlay && overlay.kind !== "search") return;
       if (major && key === "k") {
         event.preventDefault();
         setOverlay(overlay?.kind === "search" ? null : { kind: "search" });
         return;
       }
       if (event.key === "Escape" && !overlay) {
+        const menu = root.current?.querySelector<HTMLDetailsElement>(
+          "details.row-menu[open]",
+        );
+        if (menu) {
+          event.preventDefault();
+          menu.open = false;
+          menu.querySelector("summary")?.focus();
+          return;
+        }
         if (route.item || route.record) {
           event.preventDefault();
           closeDetail();
@@ -778,7 +795,11 @@ export function App({ host }: { host?: Host }) {
       >
         <Icon />
         <span>{mobileNav && key === "tree" ? "全部" : name}</span>
-        {key === "inbox" && inbox > 0 && <small>{inbox}</small>}
+        {key === "inbox" && inbox > 0 && (
+          <small key={inbox} className="motion-number">
+            {inbox}
+          </small>
+        )}
       </button>
     ));
 
@@ -1020,7 +1041,9 @@ export function App({ host }: { host?: Host }) {
                     {prettyDate(today, { weekday: "long" })}
                   </div>
                 )}
-                <h1 tabIndex={-1}>{pageTitle}</h1>
+                <h1 tabIndex={-1} key={route.view}>
+                  {pageTitle}
+                </h1>
               </header>
               {state.status === "ready" && route.view === "plan" && (
                 <StagedChangeLink

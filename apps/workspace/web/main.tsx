@@ -1,3 +1,4 @@
+import { Divider, columns } from "./divider.tsx";
 import { Preferences } from "./settings.tsx";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -13,7 +14,6 @@ import {
   ExternalLink,
   Link2,
   FileText,
-  Plus,
   ListTree,
 } from "lucide-react";
 import {
@@ -88,6 +88,7 @@ function Startup() {
     </main>
   );
 }
+const compactSplit = matchMedia("(max-width: 1060px)");
 const narrow = matchMedia("(max-width: 800px)");
 const planner = plan({ view: "plan" });
 const read = (key: string) => readRoute(key.slice(7));
@@ -116,6 +117,7 @@ function Shell({ origins }: { origins: Origins }) {
   const state = useWorkspace();
   const [layout, set] = useState(restore),
     [small, size] = useState(narrow.matches),
+    [compact, setCompact] = useState(compactSplit.matches),
     [drawer, show] = useState(false);
   const { current, tabs, panel, other, ratio } = layout;
   const [recent, visit] = useState<string[]>(() =>
@@ -127,7 +129,7 @@ function Shell({ origins }: { origins: Origins }) {
     [sidebar, mount] = useState<HTMLDivElement | null>(null);
   const [edit, editNote] = useState("");
 
-  const area = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
   const two = !small && !!other;
   const notes = summary?.notes.filter((n) => !n.deleted) ?? [];
   const links = state.settings.projectLinks ?? [];
@@ -159,6 +161,7 @@ function Shell({ origins }: { origins: Origins }) {
     void workspace.initialize(true);
     const resize = () => {
       size(narrow.matches);
+      setCompact(compactSplit.matches);
       show(false);
     };
     const back = () => {
@@ -167,10 +170,12 @@ function Shell({ origins }: { origins: Origins }) {
       show(false);
     };
     narrow.addEventListener("change", resize);
+    compactSplit.addEventListener("change", resize);
     window.addEventListener("hashchange", back);
     window.addEventListener("focus", refresh);
     return () => {
       narrow.removeEventListener("change", resize);
+      compactSplit.removeEventListener("change", resize);
       window.removeEventListener("hashchange", back);
       window.removeEventListener("focus", refresh);
     };
@@ -182,11 +187,15 @@ function Shell({ origins }: { origins: Origins }) {
   }, [state.settings.theme]);
   useEffect(() => {
     localStorage.setItem(layoutKey, JSON.stringify(layout));
+  }, [layout]);
+  useEffect(() => {
     if (address() !== current) history.pushState(null, "", "#" + current);
+  }, [current]);
+  useEffect(() => {
     document
       .querySelector(".ws-tabs .current")
-      ?.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [layout, summary?.revision]);
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [current, summary?.revision, state.revision, small]);
   useEffect(() => {
     if (nid)
       visit((prev) => [nid, ...prev.filter((x) => x !== nid)].slice(0, 16));
@@ -201,7 +210,7 @@ function Shell({ origins }: { origins: Origins }) {
   function open(key: string, editing = false) {
     editNote(editing ? key : "");
 
-    set((l) => select(l, key));
+    set((l) => (l.current === key ? l : select(l, key)));
     show(false);
   }
   function switchPanel(p: Panel) {
@@ -211,7 +220,7 @@ function Shell({ origins }: { origins: Origins }) {
 
       set({ ...select(layout, next), panel: p });
     } else set({ ...layout, panel: p });
-    show(true);
+    show(overlay);
   }
   function title(key: string) {
     if (key === "home") return "首页";
@@ -235,7 +244,8 @@ function Shell({ origins }: { origins: Origins }) {
     ? origins.planner + "/?" + current.slice(8)
     : origins.knowledge +
       (current === knowledgeSettings ? "/#settings" : nid ? "/n/" + nid : "/");
-  const showSide = !!panel && (!small || drawer);
+  const overlay = small || (two && compact);
+  const showSide = !!panel && (!overlay || drawer);
   const icons = [
     ["home", "首页", House],
     ["projects", "项目", FolderTree],
@@ -243,13 +253,24 @@ function Shell({ origins }: { origins: Origins }) {
     ["knowledge", "知识库", BookOpen],
     ["settings", "工作区设置", Settings],
   ] as const;
-  const bounds = (value: number) => Math.min(68, Math.max(32, value));
+
   const closeDrawer = () => show(false);
   return (
     <div
       className="workspace"
       onKeyDown={(e) => {
-        if (e.key === "Escape") closeDrawer();
+        if (
+          e.key === "Escape" &&
+          overlay &&
+          showSide &&
+          !e.nativeEvent.isComposing &&
+          !e.defaultPrevented &&
+          !document.querySelector("dialog[open]")
+        ) {
+          e.stopPropagation();
+          closeDrawer();
+          toggle.current?.focus({ preventScroll: true });
+        }
       }}
     >
       <nav className="ws-rail" aria-label="应用">
@@ -285,7 +306,8 @@ function Shell({ origins }: { origins: Origins }) {
       <div className="center">
         <header className="ws-top">
           <button
-            title="切换侧栏"
+            ref={toggle}
+            title={showSide ? "收起侧栏" : "展开侧栏"}
             aria-label="切换侧栏"
             aria-expanded={showSide}
             onClick={() => {
@@ -329,28 +351,34 @@ function Shell({ origins }: { origins: Origins }) {
                     <Icon />
                     <span>{title(key)}</span>
                   </button>
-                  <button
-                    aria-label={"关闭 " + title(key)}
-                    onClick={() => set(close(layout, key))}
-                  >
-                    <X />
-                  </button>
+                  {(tabs.length > 1 || key !== "home") && (
+                    <button
+                      aria-label={"关闭 " + title(key)}
+                      onClick={() => set(close(layout, key))}
+                    >
+                      <X />
+                    </button>
+                  )}
                 </div>
               );
             })}
           </div>
-          <button
-            title="打开首页"
-            aria-label="打开首页"
-            onClick={() => open("home")}
-          >
-            <Plus />
-          </button>
+          {!tabs.includes("home") && (
+            <button
+              title="打开首页"
+              aria-label="打开首页"
+              onClick={() => open("home")}
+            >
+              <House />
+            </button>
+          )}
           {(pid || nid) && (
             <button
               title="项目关联"
               aria-label="项目关联"
-              onClick={() => manage({ project: pid, note: nid })}
+              onClick={() =>
+                manage({ project: pid, note: nid, parent: layout.parents[nid] })
+              }
             >
               <Link2 />
             </button>
@@ -372,6 +400,7 @@ function Shell({ origins }: { origins: Origins }) {
               aria-label={two ? "合并分屏" : "左右分屏"}
               aria-pressed={two}
               onClick={() => {
+                show(false);
                 set(split(layout));
               }}
             >
@@ -379,15 +408,19 @@ function Shell({ origins }: { origins: Origins }) {
             </button>
           )}
         </header>
-        <div className="work">
-          {small && showSide && (
+        <div className={overlay ? "work overlay-nav" : "work"}>
+          {overlay && showSide && (
             <button
               className="veil"
               aria-label="关闭导航"
               onClick={closeDrawer}
             />
           )}
-          <aside className="ws-side" hidden={!showSide}>
+          <aside
+            className="ws-side"
+            hidden={!showSide && !overlay}
+            inert={!showSide}
+          >
             {panel === "projects" && (
               <>
                 <h2>项目</h2>
@@ -426,11 +459,9 @@ function Shell({ origins }: { origins: Origins }) {
           </aside>
           <div
             className="panes"
-            ref={area}
+            inert={overlay && showSide}
             style={{
-              gridTemplateColumns: two
-                ? ratio + "fr 5px " + (100 - ratio) + "fr"
-                : "minmax(0,1fr)",
+              gridTemplateColumns: two ? columns(ratio) : "minmax(0,1fr)",
             }}
             onClick={(e) => {
               const a = (e.target as Element).closest("a");
@@ -474,7 +505,13 @@ function Shell({ origins }: { origins: Origins }) {
                   }}
                 >
                   {key === "home" ? (
-                    <Home data={data} recent={recent} error={error} />
+                    <Home
+                      loading={!summary}
+                      retry={refresh}
+                      data={data}
+                      recent={recent}
+                      error={error}
+                    />
                   ) : key === "settings" ? (
                     <Preferences
                       open={open}
@@ -516,6 +553,7 @@ function Shell({ origins }: { origins: Origins }) {
                         edit: edit === key,
                         sidebar: active ? sidebar : null,
                         reveal: () => switchPanel("knowledge"),
+                        hideSidebar: closeDrawer,
                         open: (id, editing) => open(note(id), editing),
                         changed,
                       }}
@@ -525,32 +563,9 @@ function Shell({ origins }: { origins: Origins }) {
               );
             })}
             {two && (
-              <div
-                className="divider"
-                role="separator"
-                aria-label="调整分屏宽度"
-                aria-orientation="vertical"
-                aria-valuenow={Math.round(ratio)}
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (["ArrowLeft", "ArrowRight"].includes(e.key))
-                    set({
-                      ...layout,
-                      ratio: bounds(ratio + (e.key === "ArrowLeft" ? -3 : 3)),
-                    });
-                }}
-                onPointerDown={(e) =>
-                  e.currentTarget.setPointerCapture(e.pointerId)
-                }
-                onPointerMove={(e) => {
-                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                    const box = area.current!.getBoundingClientRect();
-                    set({
-                      ...layout,
-                      ratio: bounds(((e.clientX - box.left) * 100) / box.width),
-                    });
-                  }
-                }}
+              <Divider
+                ratio={ratio}
+                commit={(next) => set((l) => ({ ...l, ratio: next }))}
               />
             )}
           </div>

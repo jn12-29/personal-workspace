@@ -1,5 +1,5 @@
 import { uuid } from "../../../packages/ui/uuid.ts";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useMemo, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   BookOpen,
@@ -32,7 +32,8 @@ import {
 } from "./client.ts";
 import { Tree } from "./tree.tsx";
 import { Modal } from "./components.tsx";
-import { Editor } from "./editor.tsx";
+import { Notice } from "../../../packages/ui/notice.tsx";
+import { Editor, draftKey } from "./editor.tsx";
 import { Inspector } from "./inspector.tsx";
 import { MarkdownView } from "./markdown.tsx";
 import { Publish } from "./publish.tsx";
@@ -55,6 +56,7 @@ interface Host {
   edit: boolean;
   sidebar: HTMLElement | null;
   reveal: () => void;
+  hideSidebar: () => void;
   open: (id: string, edit: boolean) => void;
   changed: (w: Workspace) => void;
 }
@@ -90,12 +92,25 @@ export function App({ host }: { host?: Host }) {
   const [query, setQuery] = useState(""),
     [hits, setHits] = useState<Row[]>(),
     [composing, setComposing] = useState(false),
-    [message, setMessage] = useState(""),
+    [message, setMessage] = useState<{
+      text: string;
+      error: boolean;
+      key: number;
+    }>(),
+    [loadAttempt, tryLoad] = useState(0),
+    [loadError, failed] = useState(""),
+    [syncError, syncFailed] = useState(""),
+    [opening, setOpening] = useState(""),
+    [attempt, retry] = useState(0),
+    [searchFailure, setSearchFailure] = useState(""),
+    [searchAttempt, repeatSearch] = useState(0),
+    [creating, setCreating] = useState(false),
     [undo, setUndo] = useState(""),
-    [history, setHistory] = useState<HistoryRow[]>([]);
-  const report = useCallback((text: string) => {
+    [history, setHistory] = useState<HistoryRow[]>();
+  const createRequest = useRef(0);
+  const report = useCallback((text: string, error = true) => {
     if (text) setUndo("");
-    setMessage(text);
+    setMessage(text ? { text, error, key: performance.now() } : undefined);
   }, []);
   const searchBox = useRef<HTMLInputElement>(null);
   const keyword = query.trim();
@@ -104,6 +119,8 @@ export function App({ host }: { host?: Host }) {
     const current = ++generation.current;
     const data = await request<Workspace>("/workspace");
     if (current !== generation.current) return data;
+    failed("");
+    syncFailed("");
     setW(data);
     host?.changed(data);
     return data;
@@ -111,6 +128,7 @@ export function App({ host }: { host?: Host }) {
   function activate(key: string, edit = false) {
     if (host) {
       setModal("");
+      host.hideSidebar();
       setSide(false);
       if (key === id && !host.settings) {
         if (edit) setEditing(key);
@@ -119,7 +137,7 @@ export function App({ host }: { host?: Host }) {
     }
     setSettings(false);
     setId(key);
-    setEditing(edit ? key : "");
+    if (edit || key !== id) setEditing(edit ? key : "");
     setSide(false);
     setModal("");
     setTabs((t) => (key && !t.includes(key) ? [...t, key] : t));
@@ -127,16 +145,25 @@ export function App({ host }: { host?: Host }) {
       window.history.pushState(null, "", key ? "/n/" + key : "/");
   }
   useEffect(() => {
-    if (host) {
-      if (host.visible) void refresh().catch((e) => report(e.message));
-      return;
-    }
+    if (host && !host.visible) return;
+    let current = true;
+    failed("");
     refresh()
       .then((data) => {
+        if (!current || host || location.hash) return;
         const start = id || data.notes.find((n) => !n.deleted)?.id;
-        if (start && !location.hash) activate(start);
+        if (start) activate(start);
       })
-      .catch((e) => report(e.message));
+      .catch((e) => {
+        if (current) {
+          if (w) syncFailed(e.message);
+          else failed(e.message);
+        }
+      });
+    if (host)
+      return () => {
+        current = false;
+      };
     const pop = () => {
       setSettings(location.hash === "#settings");
       const key = location.pathname.split("/n/")[1] ?? "";
@@ -148,21 +175,24 @@ export function App({ host }: { host?: Host }) {
     const hash = () => setSettings(location.hash === "#settings");
     window.addEventListener("hashchange", hash);
     return () => {
+      current = false;
       window.removeEventListener("popstate", pop);
       window.removeEventListener("hashchange", hash);
     };
-  }, [refresh, host?.visible, host?.active]);
+  }, [refresh, host?.visible, host?.active, loadAttempt]);
   useEffect(() => {
     if (!id || !w || settings) return;
+    setOpening("");
     const c = new AbortController();
     request<Detail>("/context?q=" + encodeURIComponent(id), undefined, c.signal)
       .then(setD)
       .catch((e) => {
-        if (!c.signal.aborted) report(e.message);
+        if (!c.signal.aborted) setOpening(e.message);
       });
     return () => c.abort();
-  }, [id, w?.epoch, w?.revision, settings]);
+  }, [id, w?.epoch, w?.revision, settings, attempt]);
   useEffect(() => {
+    setSearchFailure("");
     setHits(undefined);
     if (!keyword || composing) return;
     const c = new AbortController();
@@ -175,8 +205,7 @@ export function App({ host }: { host?: Host }) {
         .then(setHits)
         .catch((e) => {
           if (!c.signal.aborted) {
-            setHits([]);
-            report(e.message);
+            setSearchFailure(e.message);
           }
         });
     }, 150);
@@ -184,13 +213,18 @@ export function App({ host }: { host?: Host }) {
       clearTimeout(timer);
       c.abort();
     };
-  }, [keyword, composing, w?.epoch, w?.revision]);
+  }, [keyword, composing, w?.epoch, w?.revision, searchAttempt]);
   useEffect(() => {
-    if (modal === "操作历史")
-      request<HistoryRow[]>("/history")
-        .then(setHistory)
-        .catch((e) => report(e.message));
-  }, [modal, w]);
+    if (modal !== "操作历史") return;
+    const c = new AbortController();
+    setHistory(undefined);
+    request<HistoryRow[]>("/history", undefined, c.signal)
+      .then(setHistory)
+      .catch((e) => {
+        if (!c.signal.aborted) report(e.message);
+      });
+    return () => c.abort();
+  }, [modal, w, report]);
   const run: Run = async (payload, preview = false, base?: Revision) => {
     const observed = base ?? w;
     if (!observed) throw Error("工作区正在加载");
@@ -212,9 +246,14 @@ export function App({ host }: { host?: Host }) {
         throw e;
       });
     if (!preview) {
-      await refresh();
       setUndo(result.undoId ?? "");
-      setMessage("已保存更改");
+      setMessage({
+        text:
+          (payload as { op: string }).op === "undo" ? "已撤销" : "已保存更改",
+        error: false,
+        key: performance.now(),
+      });
+      await refresh().catch((e) => syncFailed(e.message));
     }
     return result;
   };
@@ -224,18 +263,26 @@ export function App({ host }: { host?: Host }) {
     setCreateTitle("");
     setCreateParent(parent);
     setInbox(false);
+    report("");
+    host?.hideSidebar();
     setModal("新建笔记");
     setSide(false);
   }
   useEffect(() => {
     if (host && !host.active) return;
     const keys = (e: KeyboardEvent) => {
-      if (e.isComposing || document.querySelector("dialog[open]")) return;
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.keyCode === 229 ||
+        document.querySelector("dialog[open]")
+      )
+        return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         if (host) host.reveal();
         else setSide(true);
-        requestAnimationFrame(() => searchBox.current?.focus());
+        requestAnimationFrame(() => searchBox.current?.select());
       }
       if (
         e.key === "n" &&
@@ -250,9 +297,8 @@ export function App({ host }: { host?: Host }) {
         create();
       }
       if (e.key === "Escape") {
-        setSide(false);
-        setInspect(false);
-        setQuery("");
+        if (side) setSide(false);
+        else setInspect(false);
       }
       if (
         (e.metaKey || e.ctrlKey) &&
@@ -263,6 +309,7 @@ export function App({ host }: { host?: Host }) {
         )
       ) {
         e.preventDefault();
+        setUndo("");
         run({ op: "undo", id: undo }).catch((e) => report(e.message));
       }
     };
@@ -270,10 +317,31 @@ export function App({ host }: { host?: Host }) {
     return () => document.removeEventListener("keydown", keys);
   });
   const detail = d?.note.id === id ? d : undefined;
+  const hasDraft = useMemo(
+    () =>
+      detail && !editing && sessionStorage.getItem(draftKey(detail)) !== null,
+    [detail, editing],
+  );
+  const refreshError =
+    syncError || opening ? (
+      <p role="alert">
+        未能加载最新内容。{syncError || opening}{" "}
+        <button
+          onClick={() => {
+            if (syncError) void refresh().catch((e) => syncFailed(e.message));
+            else retry((x) => x + 1);
+          }}
+        >
+          重试
+        </button>
+      </p>
+    ) : null;
   const selectedParent =
     host && detail?.note.branches.find((b) => b.parent === host.parent);
   const active = w?.notes.filter((n) => !n.deleted) ?? [];
   function nav(name: string) {
+    report("");
+    host?.hideSidebar();
     setModal(name);
     setSide(false);
   }
@@ -311,7 +379,12 @@ export function App({ host }: { host?: Host }) {
           onCompositionStart={() => setComposing(true)}
           onCompositionEnd={() => setComposing(false)}
           onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return;
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+            if (e.key === "Escape" && query) {
+              e.preventDefault();
+              setQuery("");
+              return;
+            }
             if (e.key === "Enter" && hits?.length) {
               e.preventDefault();
               activate(hits[0].id);
@@ -355,8 +428,15 @@ export function App({ host }: { host?: Host }) {
       </div>
       <div className="tree-scroll">
         {keyword ? (
-          !hits ? (
-            <p role="status">搜索中…</p>
+          searchFailure ? (
+            <p role="alert">
+              搜索失败。{searchFailure}
+              <button onClick={() => repeatSearch((x) => x + 1)}>重试</button>
+            </p>
+          ) : !hits ? (
+            <p className="delayed-status" role="status">
+              搜索中…
+            </p>
           ) : hits.length ? (
             hits.map((h) => (
               <button className="hit" key={h.id} onClick={() => activate(h.id)}>
@@ -468,6 +548,7 @@ export function App({ host }: { host?: Host }) {
         ) : detail && w ? (
           <div className="reading-layout">
             <div className="content" key={id}>
+              {refreshError}
               {!host && breadcrumb}
               {detail.note.deleted ? (
                 <>
@@ -507,7 +588,7 @@ export function App({ host }: { host?: Host }) {
                   <div className="toolbar">
                     <button className="primary" onClick={() => setEditing(id)}>
                       <Pencil />
-                      编辑
+                      {hasDraft ? "继续编辑草稿" : "编辑"}
                     </button>
                     <button onClick={() => nav("公开发布")}>
                       <Globe />
@@ -607,8 +688,17 @@ export function App({ host }: { host?: Host }) {
               </div>
             )}
           </div>
+        ) : id && w ? (
+          <section className="empty">
+            {refreshError ?? (
+              <p className="delayed-status" role="status">
+                正在打开笔记…
+              </p>
+            )}
+          </section>
         ) : (
           <section className="empty">
+            {refreshError}
             <span className="empty-icon">
               <BookOpen />
             </span>
@@ -617,8 +707,16 @@ export function App({ host }: { host?: Host }) {
                 ? active.length
                   ? "选择一篇笔记"
                   : "知识库"
-                : "正在打开知识库"}
+                : loadError
+                  ? "无法打开知识库"
+                  : "正在打开知识库"}
             </h1>
+            {!w && loadError && (
+              <p role="alert">
+                {loadError}
+                <button onClick={() => tryLoad((x) => x + 1)}>重试</button>
+              </p>
+            )}
             {w && (
               <button className="primary" onClick={() => create()}>
                 <Plus />
@@ -629,11 +727,21 @@ export function App({ host }: { host?: Host }) {
         )}
       </main>
       {modal && w && (
-        <Modal title={modal} close={() => setModal("")}>
+        <Modal
+          title={modal}
+          close={() => {
+            createRequest.current++;
+            setCreating(false);
+            setModal("");
+          }}
+        >
           {modal === "新建笔记" ? (
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
+                if (creating || !createTitle.trim()) return;
+                const token = ++createRequest.current;
+                setCreating(true);
                 const key = uuid();
                 try {
                   await apply([
@@ -646,46 +754,54 @@ export function App({ host }: { host?: Host }) {
                       inbox,
                     },
                   ]);
-                  activate(key, true);
+                  if (token === createRequest.current) {
+                    setUndo("");
+                    setMessage(undefined);
+                    activate(key, true);
+                  }
                 } catch (err) {
                   report((err as Error).message);
+                } finally {
+                  if (token === createRequest.current) setCreating(false);
                 }
               }}
             >
-              <label>
-                笔记标题
-                <input
-                  autoFocus
-                  required
-                  value={createTitle}
-                  onChange={(e) => setCreateTitle(e.target.value)}
-                />
-              </label>
-              <label>
-                归属位置
-                <select
-                  value={createParent}
-                  onChange={(e) => setCreateParent(e.target.value)}
-                >
-                  <option value="">根目录</option>
-                  {active.map((n) => (
-                    <option key={n.id} value={n.id}>
-                      {n.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={inbox}
-                  onChange={(e) => setInbox(e.target.checked)}
-                />
-                待整理
-              </label>
-              <button className="primary" disabled={!createTitle.trim()}>
-                创建并编辑
-              </button>
+              <fieldset disabled={creating} aria-busy={creating}>
+                <label>
+                  笔记标题
+                  <input
+                    data-dialog-focus
+                    required
+                    value={createTitle}
+                    onChange={(e) => setCreateTitle(e.target.value)}
+                  />
+                </label>
+                <label>
+                  归属位置
+                  <select
+                    value={createParent}
+                    onChange={(e) => setCreateParent(e.target.value)}
+                  >
+                    <option value="">根目录</option>
+                    {active.map((n) => (
+                      <option key={n.id} value={n.id}>
+                        {n.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={inbox}
+                    onChange={(e) => setInbox(e.target.checked)}
+                  />
+                  待整理
+                </label>
+                <button className="primary" disabled={!createTitle.trim()}>
+                  {creating ? "正在创建…" : "创建并编辑"}
+                </button>
+              </fieldset>
             </form>
           ) : modal === "公开发布" && detail ? (
             <Publish w={w} d={detail} run={run} report={report} />
@@ -743,21 +859,31 @@ export function App({ host }: { host?: Host }) {
               )}
             </section>
           ) : modal === "操作历史" ? (
-            history.map((h) => (
-              <p key={h.id}>
-                修订 {h.version} ·{" "}
-                {h.notes.map((n) => n.title).join("、") || "建议变更"}{" "}
-                <button
-                  onClick={() =>
-                    run({ op: "undo", id: h.id }).catch((e) =>
-                      report(e.message),
-                    )
-                  }
-                >
-                  撤销
-                </button>
-              </p>
-            ))
+            !history ? (
+              message?.error ? null : (
+                <p className="delayed-status" role="status">
+                  正在读取历史…
+                </p>
+              )
+            ) : !history.length ? (
+              <p>暂无操作历史</p>
+            ) : (
+              history.map((h) => (
+                <p key={h.id}>
+                  修订 {h.version} ·{" "}
+                  {h.notes.map((n) => n.title).join("、") || "建议变更"}{" "}
+                  <button
+                    onClick={() =>
+                      run({ op: "undo", id: h.id }).catch((e) =>
+                        report(e.message),
+                      )
+                    }
+                  >
+                    撤销
+                  </button>
+                </p>
+              ))
+            )
           ) : listed?.length ? (
             listed.map((n) => (
               <p key={n.id}>
@@ -778,25 +904,27 @@ export function App({ host }: { host?: Host }) {
           ) : (
             <p>暂无笔记</p>
           )}
-          {message && <p role="status">{message}</p>}
+          {message && (
+            <p role={message.error ? "alert" : "status"}>{message.text}</p>
+          )}
         </Modal>
       )}
       {message && !modal && (
-        <div className="toast" role="status">
-          {message}
-          {undo && (
-            <button
-              onClick={() =>
-                run({ op: "undo", id: undo }).catch((e) => report(e.message))
-              }
-            >
-              撤销
-            </button>
-          )}
-          <button aria-label="关闭提示" onClick={() => report("")}>
-            <X />
-          </button>
-        </div>
+        <Notice
+          key={message.key}
+          className="toast"
+          text={message.text}
+          error={message.error}
+          dismiss={() => report("")}
+          undo={
+            undo
+              ? () => {
+                  setUndo("");
+                  run({ op: "undo", id: undo }).catch((e) => report(e.message));
+                }
+              : undefined
+          }
+        />
       )}
     </div>
   );

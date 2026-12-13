@@ -16,6 +16,8 @@ const basicSetup = {
   foldGutter: false,
   highlightActiveLine: false,
 };
+export const draftKey = (d: Detail) =>
+  "knowledge-draft:" + d.epoch + ":" + d.note.id;
 export function Editor({
   d,
   apply,
@@ -46,7 +48,7 @@ export function Editor({
       system.removeEventListener("change", sync);
     };
   }, []);
-  const key = "knowledge-draft:" + d.epoch + ":" + d.note.id;
+  const key = draftKey(d);
   const original = useMemo(() => {
     const stored = sessionStorage.getItem(key);
     return stored
@@ -164,7 +166,12 @@ export function Editor({
     <section
       className="editor"
       onKeyDown={(e) => {
-        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+        if (
+          !e.nativeEvent.isComposing &&
+          e.keyCode !== 229 &&
+          (e.metaKey || e.ctrlKey) &&
+          e.key.toLowerCase() === "s"
+        ) {
           e.preventDefault();
           if (!e.nativeEvent.isComposing) void save();
         }
@@ -183,7 +190,6 @@ export function Editor({
         标题
         <input
           readOnly={busy}
-          autoFocus
           value={draft.title}
           onChange={(e) => update({ title: e.target.value })}
         />
@@ -191,6 +197,7 @@ export function Editor({
       <div aria-label="Markdown 编辑器">
         <CodeMirror
           theme={dark ? "dark" : "light"}
+          autoFocus
           value={draft.body}
           extensions={extensions}
           onCreateEditor={setView}

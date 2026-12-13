@@ -310,7 +310,7 @@ test("A typing burst preserves the latest draft and saving blocks conflicting ed
   } finally {
     release();
   }
-  await expect(page.getByRole("status")).toContainText("HTTP 503");
+  await expect(page.getByRole("alert")).toContainText("HTTP 503");
   await expect(
     page.getByRole("button", { name: "撤销", exact: true }),
   ).toHaveCount(0);
@@ -347,4 +347,39 @@ test("Search waits for composition and ignores cleared results", async ({
   expect(queries).toEqual(["知识"]);
   await box.fill("   ");
   await expect(page.getByText("知识树", { exact: true })).toBeVisible();
+});
+
+test("Retry a failed refresh without submitting a second edit", async ({
+  page,
+  s,
+}) => {
+  await page.route(
+    "**/api/agent/workspace",
+    (r) => r.fulfill({ status: 503 }),
+    { times: 1 },
+  );
+  await page.goto(s.origin);
+  await page.getByRole("button", { name: "重试" }).click();
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: "新建笔记" })
+    .click();
+  const title = page.getByLabel("笔记标题");
+  await expect(title).toBeFocused();
+  await title.fill("刷新测试");
+  await title.press("Enter");
+  const editor = page.locator(".cm-content");
+  await expect(editor).toBeFocused();
+  await editor.fill("已提交的正文");
+  await page.route(
+    "**/api/agent/context?*",
+    (r) => r.fulfill({ status: 503 }),
+    { times: 1 },
+  );
+  await page.getByRole("button", { name: "保存笔记" }).click();
+  await expect(page.getByRole("alert")).toContainText("未能加载最新内容");
+  await page.getByRole("button", { name: "重试" }).click();
+  await expect(page.locator(".markdown")).toContainText("已提交的正文");
+  await page.reload();
+  await expect(page.locator(".markdown")).toContainText("已提交的正文");
 });

@@ -2,7 +2,7 @@ import { ThemeSelector } from "../../../packages/ui/theme.tsx";
 import { useState, useEffect } from "react";
 import { ExternalLink, RefreshCw, ArrowRight } from "lucide-react";
 import { workspace, useWorkspace } from "../../planner/web/workspace.ts";
-import { validTimezone } from "../../planner/shared/dates.ts";
+import { Timezone } from "../../planner/web/components/timezone.tsx";
 import { plan } from "./layout.ts";
 import pkg from "../package.json" with { type: "json" };
 
@@ -101,7 +101,7 @@ export function Preferences({
   const state = useWorkspace();
   const timezone =
     state.settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const [zone, setZone] = useState<string>();
+
   const [confirm, setConfirm] = useState<"layout" | "recent">();
   return (
     <main className="ws-planner preferences">
@@ -124,44 +124,12 @@ export function Preferences({
                 }
               />
             </div>
-            <form
-              className="setting-row"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (zone && validTimezone(zone)) {
-                  void workspace.enqueue({ kind: "settings", timezone: zone });
-                  setZone(undefined);
-                }
-              }}
-            >
-              <label htmlFor="ws-timezone">
-                <strong>工作区时区</strong>
-              </label>
-              <div className="button-group">
-                <input
-                  id="ws-timezone"
-                  list="ws-timezones"
-                  value={zone ?? timezone}
-                  onChange={(e) => setZone(e.target.value)}
-                />
-                <datalist id="ws-timezones">
-                  {Intl.supportedValuesOf("timeZone").map((z) => (
-                    <option key={z} value={z} />
-                  ))}
-                </datalist>
-                {zone !== undefined && zone !== timezone && (
-                  <button
-                    className="button primary"
-                    disabled={!validTimezone(zone)}
-                  >
-                    更新时区
-                  </button>
-                )}
-              </div>
-              {zone !== undefined && !validTimezone(zone) && (
-                <small className="field-error">请选择有效的 IANA 时区。</small>
-              )}
-            </form>
+            <Timezone
+              timezone={timezone}
+              save={(timezone) =>
+                workspace.enqueue({ kind: "settings", timezone })
+              }
+            />
           </section>
           <section>
             <h2>本机布局与访问记录</h2>
@@ -276,7 +244,8 @@ export function Preferences({
               </dd>
               <dt>调整分屏宽度</dt>
               <dd>
-                选中分隔线后按 <kbd>← →</kbd>
+                选中分隔线后按 <kbd>← →</kbd>，按住 Shift
+                加快调整。双击或按回车均分，拖动中按 Esc 取消。
               </dd>
             </dl>
           </section>

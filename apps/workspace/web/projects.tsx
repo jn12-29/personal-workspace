@@ -18,7 +18,7 @@ import { workspace } from "../../planner/web/workspace.ts";
 import type { Row } from "../../knowledge/web/client.ts";
 import { useTreeRecords } from "../../planner/web/components/records.tsx";
 import { plan } from "./layout.ts";
-export type Target = { project: string; note: string };
+export type Target = { project: string; note: string; parent?: string | null };
 export interface Data {
   items: ReadonlyMap<string, Item>;
   notes: Row[];
@@ -57,16 +57,12 @@ export function ProjectTree({
               aria-label={
                 canExpand ? (expanded ? "收起" : "展开") + item.title : "事项"
               }
-              aria-expanded={expanded}
+              aria-expanded={canExpand ? expanded : undefined}
               onClick={() =>
                 setFold(expanded ? [...fold, id] : fold.filter((x) => x !== id))
               }
             >
-              {canExpand ? (
-                <ChevronRight className={expanded ? "down" : ""} />
-              ) : (
-                <Folder />
-              )}
+              {canExpand ? <ChevronRight /> : <Folder />}
             </button>
             <button
               className="name"
@@ -137,7 +133,12 @@ export function Links({
   }, []);
   const { items, notes, links, open } = data;
   const [pid, setPid] = useState(target.project),
-    [branch, setBranch] = useState("");
+    [branch, setBranch] = useState(
+      target.parent === undefined ? "" : target.note + ":" + target.parent,
+    ),
+    [busy, wait] = useState(false),
+    [error, fail] = useState(false);
+  const titles = new Map(notes.map((n) => [n.id, n.title]));
   const projects = [...items.values()].filter((x) => !x.deletedAt);
   const branches = notes.flatMap((n) =>
     n.branches.map((b) => ({
@@ -145,9 +146,7 @@ export function Links({
       parent: b.parent,
       key: n.id + ":" + b.parent,
       title:
-        (b.parent
-          ? (notes.find((row) => row.id === b.parent)?.title ?? "根目录")
-          : "根目录") +
+        (b.parent ? (titles.get(b.parent) ?? "根目录") : "根目录") +
         " / " +
         n.title,
     })),
@@ -163,13 +162,16 @@ export function Links({
     (l) =>
       l.project === pid && l.note === chosen?.id && l.parent === chosen?.parent,
   );
-  function update(link: ProjectLink, connected: boolean) {
-    void workspace
-      .enqueue({ kind: "settings", link: { target: link, connected } })
-      .then((ok) => {
-        if (!ok) workspace.feedback("无法保存关联", false, true);
-      });
-    dismiss();
+  async function update(link: ProjectLink, connected: boolean) {
+    if (busy) return;
+    wait(true);
+    const ok = await workspace.enqueue({
+      kind: "settings",
+      link: { target: link, connected },
+    });
+    wait(false);
+    if (ok) dismiss();
+    else fail(true);
   }
   return (
     <dialog className="links" ref={ref} onClose={dismiss} aria-label="项目关联">
@@ -180,38 +182,43 @@ export function Links({
           <X />
         </button>
       </header>
-      <label>
-        规划事项
-        <select
-          disabled={!!target.project}
-          value={pid}
-          onChange={(e) => setPid(e.target.value)}
-        >
-          <option value="">选择项目</option>
-          {projects.map((i) => (
-            <option key={i.id} value={i.id}>
-              {[pathText(i, items), i.title].filter(Boolean).join(" / ")}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        知识节点
-        <select
-          value={chosen?.key ?? ""}
-          onChange={(e) => setBranch(e.target.value)}
-        >
-          <option value="">选择笔记及归属</option>
-          {options.map((b) => (
-            <option value={b.key} key={b.key}>
-              {b.title}
-            </option>
-          ))}
-        </select>
-      </label>
+      {error && <p role="alert">关联未保存，请重试。</p>}
+      {target.project ? (
+        <p>规划事项 · {items.get(target.project)?.title}</p>
+      ) : (
+        <label>
+          规划事项
+          <select value={pid} onChange={(e) => setPid(e.target.value)}>
+            <option value="">选择项目</option>
+            {projects.map((i) => (
+              <option key={i.id} value={i.id}>
+                {[pathText(i, items), i.title].filter(Boolean).join(" / ")}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {options.length === 1 ? (
+        <p>知识节点 · {chosen?.title}</p>
+      ) : (
+        <label>
+          知识节点
+          <select
+            value={chosen?.key ?? ""}
+            onChange={(e) => setBranch(e.target.value)}
+          >
+            <option value="">选择笔记及归属</option>
+            {options.map((b) => (
+              <option value={b.key} key={b.key}>
+                {b.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <button
         className="accent"
-        disabled={!pid || !chosen || exists}
+        disabled={busy || !pid || !chosen || exists}
         onClick={() =>
           chosen &&
           update({ project: pid, note: chosen.id, parent: chosen.parent }, true)
@@ -237,7 +244,12 @@ export function Links({
               : (items.get(l.project)?.title ?? "不可用的项目")}
             <ArrowUpRight />
           </button>
-          <button aria-label="解除关联" onClick={() => update(l, false)}>
+          <button
+            disabled={busy}
+            title="解除关联"
+            aria-label="解除关联"
+            onClick={() => update(l, false)}
+          >
             <Unlink />
           </button>
         </div>

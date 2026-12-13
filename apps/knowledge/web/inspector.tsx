@@ -28,6 +28,7 @@ export function Inspector({
     setRevision(undefined);
     setSource(n.branches[0]?.parent ?? "");
   }, [n.id, n.version]);
+  const taken = n.branches.some((b) => (b.parent ?? "") === parent);
   const run = (...args: Parameters<Apply>) =>
     apply(...args).catch((e) => report(e.message));
   const title = (id: string) => w.notes.find((x) => x.id === id)?.title ?? id;
@@ -56,16 +57,21 @@ export function Inspector({
               {p}
             </p>
           ))}
-          <label>
-            当前归属
-            <select value={source} onChange={(e) => setSource(e.target.value)}>
-              {n.branches.map((b) => (
-                <option key={b.parent ?? ""} value={b.parent ?? ""}>
-                  {b.parent ? title(b.parent) : "根目录"}
-                </option>
-              ))}
-            </select>
-          </label>
+          {n.branches.length > 1 && (
+            <label>
+              当前归属
+              <select
+                value={source}
+                onChange={(e) => setSource(e.target.value)}
+              >
+                {n.branches.map((b) => (
+                  <option key={b.parent ?? ""} value={b.parent ?? ""}>
+                    {b.parent ? title(b.parent) : "根目录"}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label>
             目标位置
             <select value={parent} onChange={(e) => setParent(e.target.value)}>
@@ -79,6 +85,7 @@ export function Inspector({
           </label>
           <div className="actions">
             <button
+              disabled={taken}
               onClick={() =>
                 run(
                   [{ kind: "branch.add", id: n.id, parent: parent || null }],
@@ -89,6 +96,7 @@ export function Inspector({
               添加归属
             </button>
             <button
+              disabled={taken}
               onClick={() =>
                 run(
                   [
@@ -105,17 +113,24 @@ export function Inspector({
             >
               移动
             </button>
-            <button
-              disabled={n.branches.length < 2}
-              onClick={() =>
-                run(
-                  [{ kind: "branch.remove", id: n.id, parent: source || null }],
-                  d,
-                )
-              }
-            >
-              移除归属
-            </button>
+            {n.branches.length > 1 && (
+              <button
+                onClick={() =>
+                  run(
+                    [
+                      {
+                        kind: "branch.remove",
+                        id: n.id,
+                        parent: source || null,
+                      },
+                    ],
+                    d,
+                  )
+                }
+              >
+                移除归属
+              </button>
+            )}
           </div>
           <h3>标签与属性</h3>
           {n.attributes.map((a, i) => (

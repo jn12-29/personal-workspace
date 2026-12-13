@@ -52,21 +52,51 @@ export function ReviewPane({
   run: Run;
   report: (s: string) => void;
 }) {
+  const [busy, setBusy] = useState(false),
+    [failed, fail] = useState(false),
+    [attempt, retry] = useState(0);
   const [data, setData] = useState<Review>(),
     [selected, select] = useState<string[]>([]),
     [edit, setEdit] = useState(""),
     [rejected, setRejected] = useState(false);
   useEffect(() => {
-    request<Review>("/changes")
-      .then(setData)
-      .catch((e) => report(e.message));
-  }, [rev, report]);
+    const c = new AbortController();
+    fail(false);
+    request<Review>("/changes", undefined, c.signal)
+      .then((next) => {
+        setData(next);
+        select((ids) =>
+          ids.filter((id) =>
+            next.items.some(
+              (s) =>
+                s.id === id && s.status === (rejected ? "rejected" : "pending"),
+            ),
+          ),
+        );
+      })
+      .catch((e) => {
+        if (!c.signal.aborted) {
+          fail(true);
+          report(e.message);
+        }
+      });
+    return () => c.abort();
+  }, [rev, report, attempt, rejected]);
+  if (failed)
+    return <button onClick={() => retry((x) => x + 1)}>重新加载建议</button>;
+  if (!data)
+    return (
+      <p role="status" className="delayed-status">
+        正在加载建议…
+      </p>
+    );
   const list =
     data?.items.filter(
       (s) => s.status === (rejected ? "rejected" : "pending"),
     ) ?? [];
   async function decide(decision: string) {
-    if (!data) return;
+    if (!data || busy) return;
+    setBusy(true);
     try {
       const payload = { op: "decide", ids: selected, decision };
       const preview = await run(payload, true, data);
@@ -80,10 +110,12 @@ export function ReviewPane({
       select([]);
     } catch (e) {
       report((e as Error).message);
+    } finally {
+      setBusy(false);
     }
   }
   return (
-    <section>
+    <fieldset disabled={busy} aria-busy={busy}>
       <div className="actions">
         <button
           onClick={() => {
@@ -93,13 +125,17 @@ export function ReviewPane({
         >
           {rejected ? "查看待审" : "查看已拒绝"}
         </button>
-        <button
-          onClick={() =>
-            select(selected.length === list.length ? [] : list.map((s) => s.id))
-          }
-        >
-          全选 / 取消
-        </button>
+        {!!list.length && (
+          <button
+            onClick={() =>
+              select(
+                selected.length === list.length ? [] : list.map((s) => s.id),
+              )
+            }
+          >
+            {selected.length === list.length ? "取消全选" : "全选"}
+          </button>
+        )}
       </div>
       {list.map((s) => (
         <section className="review-card" key={s.id}>
@@ -150,29 +186,24 @@ export function ReviewPane({
         </section>
       ))}
       {!list.length && <p>{rejected ? "没有已拒绝的建议" : "没有待审建议"}</p>}
-      <div className="actions">
-        {rejected ? (
-          <button disabled={!selected.length} onClick={() => decide("reopen")}>
-            恢复建议
-          </button>
-        ) : (
-          <>
-            <button
-              className="primary"
-              disabled={!selected.length}
-              onClick={() => decide("accept")}
-            >
-              接受所选
-            </button>
-            <button
-              disabled={!selected.length}
-              onClick={() => decide("reject")}
-            >
-              拒绝所选
-            </button>
-          </>
-        )}
-      </div>
-    </section>
+      {!!selected.length && (
+        <div className="actions">
+          {rejected ? (
+            <button onClick={() => decide("reopen")}>恢复建议</button>
+          ) : (
+            <>
+              <button
+                className="primary"
+
+                onClick={() => decide("accept")}
+              >
+                接受所选
+              </button>
+              <button onClick={() => decide("reject")}>拒绝所选</button>
+            </>
+          )}
+        </div>
+      )}
+    </fieldset>
   );
 }

@@ -22,8 +22,9 @@ export function Publish({
   w: Workspace;
   d: Detail;
   run: Run;
-  report: (s: string) => void;
+  report: (s: string, error?: boolean) => void;
 }) {
+  const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState("article"),
     [topicId, setTopicId] = useState<string>(uuid()),
     [title, setTitle] = useState(d.note.title);
@@ -66,7 +67,8 @@ export function Publish({
   }
   async function submit(check: boolean) {
     const base = check ? w : preview?.base;
-    if (!base) return;
+    if (!base || busy) return;
+    setBusy(true);
     try {
       const p = { id: releaseId, kind: mode, title, members };
       const r = await run({ op: "publish", publication: p }, check, base);
@@ -81,10 +83,12 @@ export function Publish({
     } catch (e) {
       setPreview(undefined);
       report((e as Error).message);
+    } finally {
+      setBusy(false);
     }
   }
   return (
-    <section>
+    <fieldset disabled={busy} aria-busy={busy}>
       <label>
         发布范围
         <select
@@ -249,14 +253,18 @@ export function Publish({
         </section>
       )}
       <div className="actions">
-        <button onClick={() => submit(true)}>预览发布</button>
-        <button
-          className="primary"
-          disabled={!preview}
-          onClick={() => submit(false)}
-        >
-          {pub ? "更新发布" : "确认发布"}
-        </button>
+        {!preview ? (
+          <button
+            disabled={!title.trim() || !members.length}
+            onClick={() => submit(true)}
+          >
+            {busy ? "正在预览…" : "预览发布"}
+          </button>
+        ) : (
+          <button className="primary" onClick={() => submit(false)}>
+            {busy ? "正在发布…" : pub ? "更新发布" : "确认发布"}
+          </button>
+        )}
       </div>
       {pub && (
         <div className="actions">
@@ -273,10 +281,10 @@ export function Publish({
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(publicLink);
-                report("已复制公开链接");
+                report("已复制公开链接", false);
               } catch {
                 linkField.current?.select();
-                report("已选中链接，可手动复制");
+                report("已选中链接，可手动复制", false);
               }
             }}
           >
@@ -284,16 +292,21 @@ export function Publish({
           </button>
           <button
             onClick={() => {
-              if (confirm("撤回这个发布版本？"))
-                run({ op: "withdraw", id: releaseId }).catch((e) =>
-                  report(e.message),
-                );
+              if (
+                !confirm("撤回后，读者将无法通过此链接查看这个版本。确认撤回？")
+              )
+                return;
+              setBusy(true);
+              run({ op: "withdraw", id: releaseId })
+                .then(() => setPreview(undefined))
+                .catch((e) => report(e.message))
+                .finally(() => setBusy(false));
             }}
           >
             撤回发布
           </button>
         </div>
       )}
-    </section>
+    </fieldset>
   );
 }

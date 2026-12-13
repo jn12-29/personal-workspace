@@ -175,7 +175,6 @@ button:disabled {
 }
 .ws-tab.current {
   background: var(--surface);
-  box-shadow: inset 0 2px var(--accent);
 }
 .ws-tab.second {
   box-shadow: inset 0 2px var(--control);
@@ -186,7 +185,6 @@ button:disabled {
 }
 .ws-tab.current button:first-child {
   color: var(--text);
-  font-weight: 600;
 }
 .ws-tab.current svg {
   color: var(--accent);
@@ -245,9 +243,6 @@ button:disabled {
 .project-row .name {
   flex: 1;
   min-width: 0;
-}
-.project-row .down {
-  transform: rotate(90deg);
 }
 .projects .node {
   font-size: 13px;
@@ -380,20 +375,34 @@ button:disabled {
 .shortcuts svg {
   color: var(--muted);
 }
-.home .check {
-  border: 1.5px solid var(--control);
-  border-radius: 6px;
-  min-height: 18px;
-  height: 18px;
-  width: 18px;
+.home :is(.check, .review-task) {
+  width: 32px;
+  height: 36px;
   padding: 0;
-  margin-left: 7px;
+  justify-content: center;
+  position: relative;
+  flex: none;
+}
+.home .check:before {
+  content: "";
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid var(--control);
 }
 .check svg {
   opacity: 0;
+  transition: opacity var(--fast) var(--out);
 }
-.check:hover svg {
+.check:is(:hover, :focus-visible, :active) svg {
   opacity: 1;
+}
+@media (pointer: coarse) {
+  .home :is(.check, .review-task) {
+    height: 44px;
+    width: 40px;
+  }
 }
 .shortcuts {
   flex-wrap: wrap;
@@ -478,18 +487,6 @@ button:disabled {
   }
   .mark {
     display: none;
-  }
-  .ws-side {
-    position: absolute;
-    inset: 0 auto 0 0;
-    z-index: 15;
-    width: min(86vw, 310px);
-  }
-  .veil {
-    position: absolute;
-    inset: 0;
-    background: #14192155;
-    z-index: 14;
   }
   .ws-top {
     padding-inline: 4px;
@@ -609,4 +606,82 @@ button:disabled {
 }
 .projects .tree-record-list .pagination {
   flex-wrap: wrap;
+}
+
+.divider {
+  position: relative;
+  z-index: 1;
+  user-select: none;
+}
+.divider::before {
+  content: "";
+  position: absolute;
+  inset: 0 -5px;
+}
+.divider::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 15px);
+  inset-inline: 1px;
+  height: 30px;
+  background: var(--control);
+  border-radius: 4px;
+}
+[data-resizing] {
+  user-select: none;
+  cursor: col-resize;
+}
+[data-resizing] .divider {
+  background: var(--accent);
+}
+[data-resizing] .divider::after {
+  background: var(--on-accent);
+}
+.ws-tab {
+  position: relative;
+}
+.ws-tab::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background-color: var(--accent);
+  scale: 0 1;
+  transition: scale var(--standard) var(--out);
+}
+.ws-tab.current::before {
+  scale: 1;
+}
+@media (pointer: coarse) {
+  .divider::before {
+    inset-inline: -10px;
+  }
+  .ws-top > :is(a, button),
+  .ws-tab button:last-child {
+    min-width: 38px;
+    min-height: 40px;
+  }
+}
+
+.overlay-nav .ws-side {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 15;
+  width: min(86vw, 310px);
+  animation: none;
+  transition:
+    translate var(--layout) var(--out),
+    opacity var(--standard) var(--out),
+    visibility var(--layout);
+}
+.overlay-nav .ws-side[inert] {
+  translate: -12px 0;
+  opacity: 0;
+  visibility: hidden;
+}
+.overlay-nav .veil {
+  position: absolute;
+  inset: 0;
+  background: #14192155;
+  z-index: 14;
 }
