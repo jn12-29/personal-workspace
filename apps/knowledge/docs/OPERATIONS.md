@@ -20,10 +20,12 @@
 
 ## macOS launchd
 
-用下面的命令生成三个 LaunchDaemon 配置。替换账户、路径和域名后，以管理员身份安装生成的 plist。渲染只写输出目录。
+将 current 指向已解压并安装依赖的服务包根目录。三个 LaunchDaemon 共用此入口。指定长期有效的 Node 可执行文件路径，例如 Homebrew 的 bin/node。替换账户、路径和域名后，以管理员身份安装生成的 plist。
 
 ```sh
-node deploy/macos/launchd.mjs --config /absolute/production.yaml \
+ln -s /absolute/knowledge-release /absolute/knowledge/current
+node deploy/macos/launchd.mjs --current /absolute/knowledge/current \
+  --node "$(command -v node)" --config /absolute/production.yaml \
   --private-user KNOWLEDGE_USER --reader-user READER_USER \
   --public-dir /absolute/published --public-origin https://notes.example.com \
   --out /absolute/plists
@@ -32,6 +34,8 @@ sudo launchctl bootstrap system /Library/LaunchDaemons/com.personal-knowledge.ap
 sudo launchctl bootstrap system /Library/LaunchDaemons/com.personal-knowledge.reader.plist
 sudo launchctl bootstrap system /Library/LaunchDaemons/com.personal-knowledge.backup.plist
 ```
+
+升级时先备份、试恢复并确认备份任务空闲。将同一目录下的临时符号链接指向新服务包，再用 macOS 的 `mv -fh` 将临时链接原子替换为 `current`。依次重启管理端和阅读端并核对版本及原地址。备份任务下次运行时使用新版本。回滚时将链接切回原目录，再重启两个服务。
 
 备份任务每天 03:15 创建快照。使用 `launchctl print system/com.personal-knowledge.app` 检查状态。配置或证书变更后用 `sudo launchctl kickstart -k system/com.personal-knowledge.app` 重启。
 

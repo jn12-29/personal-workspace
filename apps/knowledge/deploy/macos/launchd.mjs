@@ -1,11 +1,12 @@
 import { parseArgs } from "node:util";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { join, isAbsolute } from "node:path";
 import { execFileSync } from "node:child_process";
 const { values } = parseArgs({
   options: Object.fromEntries(
     [
+      "current",
+      "node",
       "config",
       "private-user",
       "reader-user",
@@ -16,7 +17,7 @@ const { values } = parseArgs({
     ].map((k) => [k, { type: "string" }]),
   ),
 });
-for (const key of ["config", "public-dir", "out"])
+for (const key of ["current", "node", "config", "public-dir", "out"])
   if (!values[key] || !isAbsolute(values[key]))
     throw Error("Supply an absolute --" + key);
 if (
@@ -31,7 +32,7 @@ if (origin.protocol !== "https:" || origin.origin !== values["public-origin"])
 const port = Number(values["public-port"] ?? 5184);
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw Error("Invalid reader port");
-const app = fileURLToPath(new URL("../../", import.meta.url));
+const app = join(values.current, "apps", "knowledge");
 mkdirSync(values.out, { recursive: true });
 for (const name of ["app", "reader", "backup"]) {
   const label = "com.personal-knowledge." + name,
@@ -41,7 +42,7 @@ for (const name of ["app", "reader", "backup"]) {
     UserName: values[reader ? "reader-user" : "private-user"],
     WorkingDirectory: app,
     ProgramArguments: [
-      process.execPath,
+      values.node,
       join(app, "server", reader ? "reader.ts" : "main.ts"),
       ...(reader ? [] : [name === "app" ? "serve" : "backup", values.config]),
     ],
