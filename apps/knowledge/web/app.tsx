@@ -45,6 +45,9 @@ type HistoryRow = {
   notes: { id: string; title: string }[];
 };
 interface Host {
+  settings: boolean;
+  openSettings: () => void;
+  workspaceSettings: () => void;
   id: string;
   active: boolean;
   visible: boolean;
@@ -56,6 +59,23 @@ interface Host {
   changed: (w: Workspace) => void;
 }
 export function App({ host }: { host?: Host }) {
+  const [standaloneSettings, setSettings] = useState(
+    location.hash === "#settings",
+  );
+  const settings = host?.settings ?? standaloneSettings;
+  function openSettings() {
+    setSide(false);
+    if (host) host.openSettings();
+    else location.hash = "settings";
+  }
+  function closeSettings() {
+    if (host) {
+      host.open("", false);
+      return;
+    }
+    window.history.pushState(null, "", location.pathname);
+    setSettings(false);
+  }
   const [w, setW] = useState<Workspace>(),
     [id, setId] = useState(host?.id ?? location.pathname.split("/n/")[1] ?? ""),
     [d, setD] = useState<Detail>();
@@ -83,17 +103,18 @@ export function App({ host }: { host?: Host }) {
     if (host) {
       setModal("");
       setSide(false);
-      if (key === id) {
+      if (key === id && !host.settings) {
         if (edit) setEditing(key);
       } else host.open(key, edit);
       return;
     }
+    setSettings(false);
     setId(key);
     setEditing(edit ? key : "");
     setSide(false);
     setModal("");
     setTabs((t) => (key && !t.includes(key) ? [...t, key] : t));
-    if (location.pathname !== (key ? "/n/" + key : "/"))
+    if (location.hash || location.pathname !== (key ? "/n/" + key : "/"))
       window.history.pushState(null, "", key ? "/n/" + key : "/");
   }
   useEffect(() => {
@@ -104,17 +125,23 @@ export function App({ host }: { host?: Host }) {
     refresh()
       .then((data) => {
         const start = id || data.notes.find((n) => !n.deleted)?.id;
-        if (start) activate(start);
+        if (start && !location.hash) activate(start);
       })
       .catch((e) => report(e.message));
     const pop = () => {
+      setSettings(location.hash === "#settings");
       const key = location.pathname.split("/n/")[1] ?? "";
       setId(key);
       setEditing("");
       setTabs((t) => (key && !t.includes(key) ? [...t, key] : t));
     };
     window.addEventListener("popstate", pop);
-    return () => window.removeEventListener("popstate", pop);
+    const hash = () => setSettings(location.hash === "#settings");
+    window.addEventListener("hashchange", hash);
+    return () => {
+      window.removeEventListener("popstate", pop);
+      window.removeEventListener("hashchange", hash);
+    };
   }, [refresh, host?.visible, host?.active]);
   useEffect(() => {
     if (!id || !w) return;
@@ -244,13 +271,23 @@ export function App({ host }: { host?: Host }) {
     setTabs(left);
     if (id === key) activate(left.at(-1) ?? "");
   }
+  const breadcrumb = detail && (
+    <div className="breadcrumb">
+      <FolderOpen size={15} />
+      知识库 <span>/</span>{" "}
+      {selectedParent
+        ? (active.find((n) => n.id === selectedParent.parent)?.title ??
+          "根目录")
+        : detail.paths[0]?.split("/").slice(1, -1).join(" / ") || "根目录"}
+    </div>
+  );
   const sidebar = (
     <aside className="sidebar">
       <header className="brand">
         <span className="brand-mark">
           <BookOpen />
         </span>
-        <strong>Personal Knowledge</strong>
+        <strong>{host ? "知识库" : "Personal Knowledge"}</strong>
       </header>
       <div className="search">
         <Search size={17} />
@@ -311,7 +348,7 @@ export function App({ host }: { host?: Host }) {
         ) : (
           <Tree
             rows={active}
-            active={id}
+            active={settings ? "" : id}
             open={activate}
             apply={apply}
             report={report}
@@ -323,7 +360,10 @@ export function App({ host }: { host?: Host }) {
           <Trash2 />
           回收站
         </button>
-        <button onClick={() => nav("设置")}>
+        <button
+          aria-current={settings ? "page" : undefined}
+          onClick={openSettings}
+        >
           <Gear />
           设置
         </button>
@@ -364,7 +404,10 @@ export function App({ host }: { host?: Host }) {
           {!host && (
             <div className="tabs">
               {tabs.map((key) => (
-                <div className={key === id ? "tab current" : "tab"} key={key}>
+                <div
+                  className={!settings && key === id ? "tab current" : "tab"}
+                  key={key}
+                >
                   <button onClick={() => activate(key)}>
                     <FileText />
                     {w?.notes.find((n) => n.id === key)?.title ?? "笔记"}
@@ -380,7 +423,14 @@ export function App({ host }: { host?: Host }) {
               ))}
             </div>
           )}
-          {detail && (
+          {host && !settings && breadcrumb}
+          {settings && (
+            <button className="return-note" onClick={closeSettings}>
+              <BookOpen />
+              返回知识库
+            </button>
+          )}
+          {!settings && detail && (
             <button
               aria-label="属性关系与历史"
               aria-expanded={inspect}
@@ -391,18 +441,12 @@ export function App({ host }: { host?: Host }) {
             </button>
           )}
         </div>
-        {detail && w ? (
+        {settings ? (
+          <Settings workspaceSettings={host?.workspaceSettings} />
+        ) : detail && w ? (
           <div className="reading-layout">
             <div className="content" key={id}>
-              <div className="breadcrumb">
-                <FolderOpen size={15} />
-                知识库 <span>/</span>{" "}
-                {selectedParent
-                  ? (active.find((n) => n.id === selectedParent.parent)
-                      ?.title ?? "根目录")
-                  : detail.paths[0]?.split("/").slice(1, -1).join(" / ") ||
-                    "根目录"}
-              </div>
+              {!host && breadcrumb}
               {detail.note.deleted ? (
                 <>
                   <h1>{detail.note.title}</h1>
@@ -437,7 +481,7 @@ export function App({ host }: { host?: Host }) {
                     </p>
                   </div>
                   <div className="toolbar">
-                    <button onClick={() => setEditing(id)}>
+                    <button className="primary" onClick={() => setEditing(id)}>
                       <Pencil />
                       编辑
                     </button>
@@ -674,8 +718,6 @@ export function App({ host }: { host?: Host }) {
                 <p>暂无公开发布</p>
               )}
             </section>
-          ) : modal === "设置" ? (
-            <Settings report={report} />
           ) : modal === "操作历史" ? (
             history.map((h) => (
               <p key={h.id}>

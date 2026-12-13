@@ -1,0 +1,35 @@
+.theme-selector {
+  display: inline-flex;
+  background: var(--secondary);
+  border-radius: 9px;
+  padding: 3px;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.theme-selector button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  color: var(--muted);
+  border: 0;
+  padding: 4px 10px;
+  border-radius: 7px;
+  min-height: 35px;
+  font-size: 13px;
+}
+.theme-selector button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+.theme-selector button svg {
+  width: 16px;
+  height: 16px;
+}
+@media (pointer: coarse) {
+  .theme-selector button {
+    min-height: 44px;
+  }
+}

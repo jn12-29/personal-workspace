@@ -1,3 +1,4 @@
+import { Preferences } from "./settings.tsx";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -41,6 +42,7 @@ import "../../../packages/ui/tokens.css";
 import "../../planner/web/styles.css";
 import "../../knowledge/web/styles.css";
 import "./styles.css";
+import "../../../packages/ui/theme.css";
 const layoutKey = "workspace-layout",
   accessKey = "workspace-recent";
 const origins = (await fetch("/origins").then((r) => r.json())) as {
@@ -51,12 +53,15 @@ Object.assign(document.documentElement.dataset, origins);
 const narrow = matchMedia("(max-width: 800px)");
 const planner = plan({ view: "plan" });
 const read = (key: string) => readRoute(key.slice(7));
-const idOf = (key: string) => key.slice(note().length);
+const knowledgeSettings = "knowledge/settings";
+const idOf = (key: string) =>
+  key === knowledgeSettings ? "" : key.slice(note().length);
 function address() {
   const key = location.hash.slice(1);
   if (key.startsWith("planner?")) return plan(read(key));
   if (
     /^knowledge\/[a-f0-9-]*$/i.test(key) ||
+    key === knowledgeSettings ||
     key === "settings" ||
     key === "home"
   )
@@ -170,6 +175,7 @@ function Shell() {
   }
   function title(key: string) {
     if (key === "home") return "首页";
+    if (key === knowledgeSettings) return "知识库设置";
     if (key === "settings") return "工作区设置";
     if (panelFor(key) === "knowledge")
       return (
@@ -187,7 +193,8 @@ function Shell() {
   }
   const external = route
     ? origins.planner + "/?" + current.slice(8)
-    : origins.knowledge + (nid ? "/n/" + nid : "/");
+    : origins.knowledge +
+      (current === knowledgeSettings ? "/#settings" : nid ? "/n/" + nid : "/");
   const showSide = !!panel && (!small || drawer);
   const icons = [
     ["home", "首页", House],
@@ -255,7 +262,7 @@ function Shell() {
               const Icon =
                 key === "home"
                   ? House
-                  : key === "settings"
+                  : key === "settings" || key === knowledgeSettings
                     ? Settings
                     : panelFor(key) === "knowledge"
                       ? FileText
@@ -427,47 +434,14 @@ function Shell() {
                   {key === "home" ? (
                     <Home data={data} recent={recent} error={error} />
                   ) : key === "settings" ? (
-                    <main className="home prefs">
-                      <h1>工作区设置</h1>
-                      <h2>外观</h2>
-                      <div className="shortcuts">
-                        {(["system", "light", "dark"] as const).map(
-                          (theme, i) => (
-                            <button
-                              key={theme}
-                              aria-pressed={state.settings.theme === theme}
-                              onClick={() =>
-                                void workspace.enqueue({
-                                  kind: "settings",
-                                  theme,
-                                })
-                              }
-                            >
-                              {["跟随系统", "浅色", "深色"][i]}
-                            </button>
-                          ),
-                        )}
-                      </div>
-                      <h2>布局</h2>
-                      <button
-                        className="node"
-                        onClick={() => {
-                          set(initial);
-                        }}
-                      >
-                        恢复初始布局
-                      </button>
-                      <button className="node" onClick={() => visit([])}>
-                        清空最近访问
-                      </button>
-                      <h2>独立应用</h2>
-                      <a className="line" href={origins.planner}>
-                        Planner <ExternalLink />
-                      </a>
-                      <a className="line" href={origins.knowledge}>
-                        Knowledge <ExternalLink />
-                      </a>
-                    </main>
+                    <Preferences
+                      open={open}
+                      origins={origins}
+                      tabs={tabs.length}
+                      recent={recent.length}
+                      reset={() => set(initial)}
+                      clear={() => visit([])}
+                    />
                   ) : app === "planner" ? (
                     <Planner
                       host={{
@@ -491,6 +465,9 @@ function Shell() {
                     <Knowledge
                       host={{
                         id: idOf(key),
+                        settings: key === knowledgeSettings,
+                        openSettings: () => open(knowledgeSettings),
+                        workspaceSettings: () => open("settings"),
                         visible,
                         parent: layout.parents[idOf(key)],
                         active,

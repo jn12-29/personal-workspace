@@ -206,3 +206,52 @@ test("Organize a clone, publish an explicit topic and download its selected atta
     await s.stop();
   }
 });
+
+test("Settings open as a page, edit Agent documents and return to the library", async ({
+  page,
+}, info) => {
+  const s = await services();
+  try {
+    await page.goto(s.origin);
+    if (info.project.name === "mobile")
+      await page.getByRole("button", { name: "打开导航" }).tap();
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "知识库设置" }),
+    ).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel("CLI 连接命令")).toHaveValue(
+      "knowledge config --server " + s.origin,
+    );
+    await page.screenshot({ path: info.outputPath("settings.png") });
+    await page.getByRole("button", { name: "深色" }).click();
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.getByLabel("CLI 连接命令")).toBeVisible();
+    const memory = page.getByRole("button", { name: /MEMORY.md/ });
+    await memory.click();
+    const editor = page.getByLabel("工作区文件内容");
+    await editor.fill("测试偏好");
+    await page.getByRole("button", { name: "保存文件" }).click();
+    await expect(page.getByText("已保存文件")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await memory.click();
+    await expect(editor).toHaveValue("测试偏好");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "返回知识库" }).click();
+    await page
+      .getByRole("main")
+      .getByRole("button", { name: "新建笔记" })
+      .click();
+    await page.getByLabel("笔记标题").fill("深色编辑");
+    await page.getByRole("button", { name: "创建并编辑" }).click();
+    await page.locator(".cm-content").fill("## 研究日志");
+    await expect(page.locator(".cm-editor")).toHaveCSS(
+      "background-color",
+      "rgb(30, 34, 32)",
+    );
+    await page.screenshot({ path: info.outputPath("dark-editor.png") });
+  } finally {
+    await s.stop();
+  }
+});

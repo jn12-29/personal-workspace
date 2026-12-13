@@ -75,3 +75,55 @@ test("Navigate, edit, link and restore work across apps", async ({
     await s.stop();
   }
 });
+
+test("Workspace preferences and Knowledge settings share the current service addresses", async ({
+  page,
+}, info) => {
+  const s = await services();
+  try {
+    await page.goto(s.origin);
+    const press = async (name: string) => {
+      const b = page.getByRole("button", { name, exact: true }).first();
+      if (info.project.name === "mobile") await b.tap();
+      else await b.click();
+    };
+    await press("工作区设置");
+    const settings = page.locator(".preferences");
+    await expect(
+      settings.getByRole("heading", { name: "工作区设置" }),
+    ).toBeVisible();
+    await expect(settings.locator(".service-version")).toHaveText([
+      /^v\d/,
+      /^v\d/,
+    ]);
+    await page.screenshot({ path: info.outputPath("preferences.png") });
+    await press("深色");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await press("Knowledge 设置");
+    await expect(
+      page.getByRole("heading", { name: "知识库设置" }),
+    ).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel("CLI 连接命令")).toHaveValue(
+      "knowledge config --server " +
+        (await (await page.request.get(s.origin + "/origins")).json())
+          .knowledge,
+    );
+    await page.screenshot({ path: info.outputPath("knowledge-settings.png") });
+    await page.getByRole("button", { name: /overview.md/ }).click();
+    await expect(page.getByLabel("工作区文件内容")).not.toHaveValue("");
+    await expect(page.getByLabel("工作区文件内容")).toHaveAttribute(
+      "readonly",
+      "",
+    );
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await press("在工作区设置中调整");
+    await press("跟随系统");
+    await press("恢复初始布局");
+    await press("确认恢复");
+    await expect(page.locator(".task")).toContainText("研究计划");
+  } finally {
+    await s.stop();
+  }
+});

@@ -7,7 +7,7 @@ body {
   background: var(--background);
   color: var(--text);
   font-size: 15px;
-  line-height: 1.55;
+  line-height: 1.5;
 }
 button,
 input,
@@ -21,17 +21,24 @@ button,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 7px;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 13px;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  text-decoration: none;
+  transition:
+    background-color var(--fast) var(--out),
+    color var(--fast) var(--out);
   min-height: 36px;
-  padding: 5px 11px;
+  padding: 6px 10px;
   cursor: pointer;
 }
 button:hover,
 .button:hover {
-  background: var(--secondary);
+  background: var(--tint);
+  color: var(--accent);
 }
 button:disabled {
   opacity: 0.5;
@@ -51,8 +58,9 @@ nav svg,
 .brand svg,
 .tree-head svg,
 footer svg {
-  width: 17px;
-  height: 17px;
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.7;
   flex: none;
 }
 a,
@@ -71,7 +79,7 @@ select,
 textarea {
   background: var(--surface);
   border: 1px solid var(--control);
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 7px 9px;
   max-width: 100%;
   min-width: 0;
@@ -95,11 +103,12 @@ textarea {
 .primary {
   background: var(--accent);
   color: var(--on-accent);
-  border-color: var(--accent);
+  font-weight: 600;
 }
 .primary:hover {
   background: var(--accent);
-  filter: brightness(0.93);
+  color: var(--on-accent);
+  filter: brightness(0.95);
 }
 h1,
 h2,
@@ -108,8 +117,9 @@ p {
   overflow-wrap: anywhere;
 }
 h1 {
-  font-size: clamp(28px, 3vw, 40px);
-  line-height: 1.2;
+  font-size: clamp(26px, 4vw, 32px);
+  font-weight: 650;
+  line-height: 1.25;
   letter-spacing: -0.025em;
 }
 h2 {
@@ -124,21 +134,23 @@ h3 {
   overflow: hidden;
 }
 .sidebar {
-  width: 253px;
+  width: 232px;
   flex: none;
   display: flex;
   flex-direction: column;
-  background: var(--background);
+  background: var(--secondary);
   border-right: 1px solid var(--border);
-  padding: 0 15px;
+  padding: 0 14px;
+  overflow-y: auto;
 }
 .brand {
-  height: 70px;
+  min-height: 84px;
+  padding: 0 6px;
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 17px;
-  letter-spacing: -0.035em;
+  font-size: 14px;
+  letter-spacing: -0.015em;
 }
 .brand-mark,
 .empty-icon {
@@ -149,12 +161,15 @@ h3 {
   place-items: center;
 }
 .brand-mark {
-  width: 32px;
-  height: 32px;
+  width: 39px;
+  height: 39px;
+  background: var(--text);
+  color: var(--surface);
+  flex: none;
 }
 .brand-mark svg {
-  width: 19px;
-  height: 19px;
+  width: 22px;
+  height: 22px;
 }
 .search {
   display: flex;
@@ -178,6 +193,7 @@ h3 {
 }
 .new-note {
   margin: 10px 0 16px;
+  flex: none;
 }
 .sidebar nav button,
 .sidebar footer button,
@@ -185,12 +201,17 @@ h3 {
   background: transparent;
   border: 0;
   width: 100%;
+  font-size: 14px;
+  gap: 11px;
+  min-height: 42px;
   justify-content: flex-start;
 }
 .sidebar nav button:hover,
 .sidebar footer button:hover,
-.hit:hover {
-  background: var(--secondary);
+.hit:hover,
+.sidebar [aria-current="page"] {
+  background: var(--surface);
+  color: var(--accent);
 }
 nav button small {
   margin-left: auto;
@@ -202,7 +223,7 @@ nav button small {
   gap: 8px;
 }
 .tree-head {
-  margin-top: 20px;
+  margin-top: 14px;
   border-top: 1px solid var(--border);
   padding: 17px 8px 8px;
   justify-content: space-between;
@@ -212,7 +233,7 @@ nav button small {
 .tree-scroll {
   flex: 1;
   overflow: auto;
-  min-height: 0;
+  min-height: 70px;
 }
 .tree,
 .tree ul,
@@ -231,12 +252,17 @@ nav button small {
 }
 .tree-row.selected {
   color: var(--accent);
-  background: var(--tint);
+  font-weight: 600;
+  background: var(--surface);
 }
 .tree-row.drop {
   outline: 2px dashed var(--accent);
 }
+.tree-row:not(.selected):hover {
+  background: var(--tint);
+}
 .tree-row button {
+  color: inherit;
   background: transparent;
   border: 0;
 }
@@ -268,7 +294,7 @@ nav button small {
   flex: 1;
   display: flex;
   flex-direction: column;
-  background: var(--surface);
+  background: var(--background);
 }
 .tabbar {
   display: flex;
@@ -320,7 +346,7 @@ nav button small {
   flex: 1;
   overflow: auto;
   min-width: 0;
-  padding: clamp(26px, 5vw, 74px) max(6%, calc((100% - 850px) / 2)) 90px;
+  padding: 34px max(48px, calc((100% - 740px) / 2)) 90px;
 }
 .show-inspector .content {
   padding-inline: 4%;
@@ -332,7 +358,7 @@ nav button small {
   font-size: 13px;
 }
 .article-head h1 {
-  margin: 25px 0 8px;
+  margin: 15px 0 8px;
 }
 .article-head p {
   font-size: 13px;
@@ -349,9 +375,15 @@ nav button small {
   flex-wrap: wrap;
 }
 .toolbar {
-  padding: 22px 0;
-  margin-bottom: 24px;
+  padding: 15px 0;
+  margin-bottom: 20px;
   border-bottom: 1px solid var(--border);
+}
+.toolbar .icon {
+  margin-left: auto;
+}
+.toolbar .icon:hover {
+  color: var(--danger);
 }
 .toolbar svg {
   width: 15px;
@@ -418,7 +450,7 @@ blockquote {
   flex: none;
   border-left: 1px solid var(--border);
   overflow: auto;
-  background: var(--background);
+  background: var(--surface);
 }
 .inspector {
   padding: 16px;
@@ -457,13 +489,15 @@ blockquote {
 }
 .cm-editor {
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 8px;
 }
-.cm-content {
-  color: #252b30;
+.editor .cm-editor.cm-focused {
+  outline: 2px solid var(--accent);
 }
 .editor .cm-editor {
-  background: white;
+  background: var(--surface);
+  color: var(--text);
+  padding: 8px;
 }
 .cm-scroller {
   overflow: auto;
@@ -529,8 +563,8 @@ fieldset {
   bottom: 16px;
   left: 50%;
   transform: translateX(-50%);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--text);
+  color: var(--surface);
   box-shadow: var(--shadow);
   padding: 8px 12px;
   border-radius: 9px;
@@ -541,7 +575,108 @@ fieldset {
   z-index: 5;
 }
 .toast button {
+  color: inherit;
   min-height: 28px;
+}
+.return-note {
+  margin-left: auto;
+}
+.knowledge-settings {
+  overflow: auto;
+  min-width: 0;
+  padding: 34px max(48px, calc((100% - 740px) / 2)) 90px;
+  font-size: 14px;
+}
+.knowledge-settings h1 {
+  margin: 0 0 20px;
+}
+.knowledge-settings section {
+  margin-bottom: 26px;
+}
+.knowledge-settings h2 {
+  font-size: 17px;
+  font-weight: 630;
+  margin: 0 0 7px;
+}
+.knowledge-settings .setting-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.knowledge-settings strong {
+  font-weight: 550;
+}
+.knowledge-settings small {
+  display: block;
+  font-size: 12px;
+  margin-top: 3px;
+}
+.knowledge-settings label {
+  margin: 0;
+  font-weight: 550;
+}
+.knowledge-settings .command-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.command-row div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.command-row textarea {
+  field-sizing: content;
+  resize: none;
+  min-height: 36px;
+  overflow-wrap: anywhere;
+}
+.command-row textarea,
+.document-source {
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+}
+.knowledge-settings .button,
+.command-row button {
+  color: var(--accent);
+}
+.knowledge-settings .button svg,
+.command-row svg {
+  width: 16px;
+  height: 16px;
+}
+.knowledge-settings .document-link {
+  width: 100%;
+  text-align: left;
+  border-radius: 0;
+  font-size: 14px;
+  color: var(--text);
+}
+.document-link svg {
+  color: var(--muted);
+}
+.knowledge-settings kbd {
+  font-size: 13px;
+}
+.document-source {
+  line-height: 1.6;
+  resize: vertical;
+}
+.document-source + .actions {
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+.editor label.button:focus-within {
+  outline: 2px solid var(--accent);
+}
+.toast button:hover {
+  background: color-mix(in srgb, var(--surface) 15%, transparent);
 }
 .reader {
   max-width: 800px;
@@ -561,6 +696,7 @@ fieldset {
 @media (max-width: 850px) {
   .sidebar {
     width: 215px;
+    padding-inline: 10px;
   }
   .inspect-wrap {
     position: absolute;
@@ -574,6 +710,7 @@ fieldset {
     display: flex;
     margin: 10px;
   }
+  .knowledge-settings,
   .content {
     padding: 28px 5% 80px;
   }
@@ -604,6 +741,7 @@ fieldset {
   .tabbar {
     padding-inline: 5px;
   }
+  .knowledge-settings,
   .content {
     padding: 24px 18px 64px;
   }
@@ -611,6 +749,15 @@ fieldset {
     gap: 5px;
     padding: 16px 0;
   }
+  .command-row div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .command-row button {
+    justify-self: start;
+    padding-inline: 0;
+  }
+  .knowledge-settings button,
+  .knowledge-settings .button,
   .sidebar button,
   .toolbar button,
   dialog button,
@@ -645,4 +792,13 @@ fieldset {
 }
 .pdf-reader .actions {
   align-items: center;
+}
+.tabbar .breadcrumb {
+  margin-right: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  min-width: 0;
+}
+.tabbar .breadcrumb svg {
+  flex: none;
 }

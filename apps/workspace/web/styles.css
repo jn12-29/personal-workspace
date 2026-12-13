@@ -260,10 +260,15 @@ button:disabled {
   padding: 0 3px;
   width: 100%;
   height: 100%;
+  background: transparent;
   border: none;
 }
+.slot .brand-mark {
+  display: none;
+}
 .slot .brand {
-  height: 48px;
+  min-height: 42px;
+  font-size: 16px;
 }
 .panes {
   display: grid;
@@ -298,9 +303,9 @@ button:disabled {
   height: 100%;
 }
 .pane .shell .tabbar {
-  min-height: 0;
+  min-height: 50px;
   justify-content: flex-end;
-  background: var(--surface);
+  background: var(--background);
 }
 .pane .shell .tabbar:empty {
   display: none;
@@ -399,9 +404,6 @@ button:disabled {
   color: var(--text);
   padding: 7px 13px;
   overflow-wrap: anywhere;
-}
-.prefs h2 {
-  margin: 30px 0 12px;
 }
 .links {
   width: min(440px, 92vw);
@@ -519,4 +521,67 @@ button:disabled {
   .workspace .feedback {
     bottom: calc(72px + env(safe-area-inset-bottom));
   }
+}
+.pane.ws-settings,
+.pane.ws-knowledge {
+  background: var(--background);
+}
+.preferences .button svg {
+  width: 16px;
+  height: 16px;
+}
+.preferences .setting-row > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.preferences .setting-row strong {
+  font-weight: 550;
+  font-size: 14px;
+}
+.preferences .setting-row small {
+  margin-top: 3px;
+}
+.preferences .setting-row input {
+  width: min(100%, 218px);
+}
+.preferences .service-version {
+  font-size: 12px;
+  color: var(--muted);
+  margin-left: 6px;
+}
+.preferences .setting-row .button-group {
+  flex-wrap: wrap;
+}
+.preferences .button.quiet {
+  color: var(--accent);
+}
+@container pane (max-width:530px) {
+  .preferences .page {
+    padding: 24px 18px 50px;
+  }
+  .preferences .setting-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .preferences .setting-row .button-group {
+    gap: 3px;
+  }
+  .preferences .setting-row .button:first-child {
+    padding-left: 0;
+  }
+}
+
+.workspace-keys {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px 14px;
+  font-size: 14px;
+}
+.workspace-keys dd {
+  margin: 0;
+  color: var(--muted);
+  text-align: right;
+}
+.pane .shell .article-head h1 {
+  margin-top: 0;
 }

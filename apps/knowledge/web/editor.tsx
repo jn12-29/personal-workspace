@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { markdown } from "@codemirror/lang-markdown";
 import { EditorView } from "@codemirror/view";
@@ -16,6 +16,25 @@ export function Editor({
   done: () => void;
   report: (text: string) => void;
 }) {
+  const [dark, setDark] = useState(
+    () => getComputedStyle(document.documentElement).colorScheme === "dark",
+  );
+  useEffect(() => {
+    const sync = () =>
+      setDark(
+        getComputedStyle(document.documentElement).colorScheme === "dark",
+      );
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, {
+      attributeFilter: ["data-theme"],
+    });
+    const system = matchMedia("(prefers-color-scheme: dark)");
+    system.addEventListener("change", sync);
+    return () => {
+      observer.disconnect();
+      system.removeEventListener("change", sync);
+    };
+  }, []);
   const key = "knowledge-draft:" + d.epoch + ":" + d.note.id;
   const original = useMemo(() => {
     const stored = sessionStorage.getItem(key);
@@ -129,6 +148,7 @@ export function Editor({
       </label>
       <div aria-label="Markdown 编辑器">
         <CodeMirror
+          theme={dark ? "dark" : "light"}
           value={draft.body}
           extensions={extensions}
           onCreateEditor={setView}
