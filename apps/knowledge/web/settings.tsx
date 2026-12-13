@@ -25,11 +25,19 @@ export function Settings({ report }: { report: (s: string) => void }) {
     <section>
       <h3>Personal Agent</h3>
       <p>
-        <a href="/install/cli.tgz">下载同版本 CLI</a>，安装后连接当前地址。
+        <a
+          href={
+            (document.documentElement.dataset.knowledge ?? "") +
+            "/install/cli.tgz"
+          }
+        >
+          下载同版本 CLI
+        </a>
+        ，安装后连接当前地址。
       </p>
       <pre>
         npm install -g ./knowledge-cli.tgz{"\n"}knowledge config --server{" "}
-        {location.origin}
+        {document.documentElement.dataset.knowledge ?? location.origin}
         {"\n"}knowledge doctor
       </pre>
       <label>

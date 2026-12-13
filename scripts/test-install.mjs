@@ -66,6 +66,16 @@ async function verify(app) {
       join(release, app + "-service-" + pkg.version + ".tar.gz"),
     ]);
     run("npm", ["ci", "--prefer-offline", "--omit=dev", "-w", "apps/" + app]);
+    if (app === "workspace") {
+      env.WORKSPACE_PORT = String(privatePort);
+      await start(["server/main.ts"], base);
+      assert.match(
+        await (await fetch(base)).text(),
+        /<title>Workspace<\/title>/,
+      );
+      console.log("workspace " + pkg.version + " · standalone shell verified");
+      return;
+    }
     run("npm", [
       "install",
       "-g",
@@ -140,5 +150,5 @@ async function verify(app) {
 }
 for (const name of process.argv.slice(2).length
   ? process.argv.slice(2)
-  : ["planner", "knowledge"])
+  : ["planner", "knowledge", "workspace"])
   await verify(name);

@@ -33,12 +33,15 @@ export async function request<T>(
   body?: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
-  const res = await fetch("/api/agent" + path, {
-    method: body === undefined ? "GET" : "POST",
-    headers: body === undefined ? {} : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal,
-  });
+  const res = await fetch(
+    (import.meta.env.VITE_WORKSPACE ? "/knowledge" : "") + "/api/agent" + path,
+    {
+      method: body === undefined ? "GET" : "POST",
+      headers: body === undefined ? {} : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
+    },
+  );
   if (!res.ok) {
     const error = await res.json().catch(() => ({}));
     throw Error(error.message ?? "HTTP " + res.status);

@@ -4,8 +4,8 @@ import { resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const app = process.argv[2];
-if (!["planner", "knowledge"].includes(app))
-  throw Error("Specify planner or knowledge");
+if (!["planner", "knowledge", "workspace"].includes(app))
+  throw Error("Specify planner, knowledge or workspace");
 const base = "apps/" + app;
 const { version } = JSON.parse(
   await readFile(join(root, base, "package.json"), "utf8"),
@@ -45,7 +45,7 @@ const entries = [
   base + "/playwright.config.ts",
 ];
 if (app === "knowledge") entries.push(base + "/reader-dist", base + "/reader");
-else
+else if (app === "planner")
   entries.push(
     ...["LICENSE", "SECURITY.md", "CONTRIBUTING.md", "scripts"].map(
       (x) => base + "/" + x,
@@ -71,8 +71,9 @@ execFileSync(
     ...source,
     base + "/dist",
     ...(app === "knowledge" ? [base + "/reader-dist"] : []),
-    base + "/release/" + app + "-cli.tgz",
-    base + "/release/SHA256SUMS",
+    ...(app === "workspace"
+      ? []
+      : [base + "/release/" + app + "-cli.tgz", base + "/release/SHA256SUMS"]),
   ],
   { cwd: root, env: { ...process.env, COPYFILE_DISABLE: "1" } },
 );

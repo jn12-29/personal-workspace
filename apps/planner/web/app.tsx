@@ -65,7 +65,7 @@ import {
 } from "./views.tsx";
 import { useWorkspace, workspace } from "./workspace.ts";
 
-const navigation = [
+export const navigation = [
   ["plan", "规划", House],
   ["inbox", labels.inbox, NotebookPen],
   ["tree", "全部事项", ListTree],
@@ -74,7 +74,7 @@ const navigation = [
 ] as const;
 type MainView = (typeof navigation)[number][0];
 type View = MainView | "settings" | "review";
-interface Route {
+export interface Route {
   view: View;
   item?: string;
   record?: string;
@@ -122,8 +122,8 @@ function loadPreferences(): {
   }
 }
 const views: View[] = [...navigation.map(([key]) => key), "settings", "review"];
-function readRoute(): Route {
-  const query = new URLSearchParams(location.search);
+export function readRoute(search = location.search): Route {
+  const query = new URLSearchParams(search);
   const view = views.find((value) => value === query.get("view")) ?? "plan";
   return {
     view,
@@ -146,12 +146,19 @@ function WorkspaceLoading({ error }: { error: boolean }) {
   );
 }
 
-export function App() {
+interface Host {
+  route: Route;
+  active: boolean;
+  navigate: (route: Route, replace: boolean) => void;
+}
+export function App({ host }: { host?: Host }) {
+  const root = useRef<HTMLDivElement>(null);
+  const enabled = host?.active ?? true;
   const state = useWorkspace();
-  const [route, setRoute] = useState(readRoute);
+  const [route, setRoute] = useState(() => host?.route ?? readRoute());
   const routeRef = useRef(route);
   const [overlay, setOverlay] = useState<Overlay | null>(() => {
-    const id = new URLSearchParams(location.search).get("changes");
+    const id = !host && new URLSearchParams(location.search).get("changes");
     return id ? { kind: "changes", id } : null;
   });
   const [preferences, setPreferences] = useState(loadPreferences);
@@ -181,16 +188,21 @@ export function App() {
     : undefined;
 
   useEffect(() => {
-    void workspace.initialize(routeRef.current.view === "tree");
+    if (!host) void workspace.initialize(routeRef.current.view === "tree");
     const timer = window.setInterval(() => setInstant(new Date()), 15_000);
     const refocus = () => setInstant(new Date());
     window.addEventListener("focus", refocus);
     const screen = matchMedia("(max-width: 640px)");
     const screenChange = () => setMobile(screen.matches);
-    screen.addEventListener("change", screenChange);
+    const observer = new ResizeObserver(([entry]) =>
+      setMobile(entry.contentRect.width <= 640),
+    );
+    if (host) observer.observe(root.current!);
+    else screen.addEventListener("change", screenChange);
     return () => {
       clearInterval(timer);
       window.removeEventListener("focus", refocus);
+      observer.disconnect();
       screen.removeEventListener("change", screenChange);
     };
   }, []);
@@ -210,6 +222,7 @@ export function App() {
   }, [detail.data]);
 
   useEffect(() => {
+    if (host) return;
     if (state.settings.theme === "system")
       delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = state.settings.theme;
@@ -247,12 +260,18 @@ export function App() {
   }
 
   useEffect(() => {
+    if (host) return;
     const pop = () => applyRoute(readRoute());
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
   }, []);
 
   function navigate(next: Route, replace = false) {
+    if (host) {
+      host.navigate(next, replace);
+      if (replace) applyRoute(next);
+      return;
+    }
     const params = new URLSearchParams();
     if (next.view !== "plan") params.set("view", next.view);
     if (next.item) params.set("item", next.item);
@@ -274,8 +293,8 @@ export function App() {
       if (returnFocus.current?.isConnected)
         returnFocus.current.focus({ preventScroll: true });
       else
-        document
-          .querySelector<HTMLElement>(".page h1")
+        root.current
+          ?.querySelector<HTMLElement>(".page h1")
           ?.focus({ preventScroll: true });
     });
   }
@@ -301,9 +320,9 @@ export function App() {
   }, [detail.error, activeDetail?.deletedAt, route.item, state.status]);
 
   useEffect(() => {
-    if (mobile && (activeDetail || route.record))
+    if (enabled && mobile && (activeDetail || route.record))
       requestAnimationFrame(() =>
-        document.querySelector<HTMLElement>(".mobile-focus")?.focus(),
+        root.current?.querySelector<HTMLElement>(".mobile-focus")?.focus(),
       );
   }, [mobile, activeDetail?.id, route.record]);
 
@@ -311,11 +330,12 @@ export function App() {
     if (route.view !== "plan" && route.view !== "inbox")
       navigate({ view: "plan" });
     requestAnimationFrame(() =>
-      document.getElementById("quick-capture")?.focus(),
+      root.current?.querySelector<HTMLElement>("#quick-capture")?.focus(),
     );
   }
 
   useEffect(() => {
+    if (!enabled) return;
     const keydown = (event: KeyboardEvent) => {
       if (event.isComposing || event.keyCode === 229 || event.defaultPrevented)
         return;
@@ -347,7 +367,7 @@ export function App() {
     };
     document.addEventListener("keydown", keydown);
     return () => document.removeEventListener("keydown", keydown);
-  }, [overlay, route, selected.length]);
+  }, [enabled, overlay, route, selected.length]);
 
   function execute(payload: Payload) {
     void workspace.enqueue(payload).then((accepted) => {
@@ -402,14 +422,14 @@ export function App() {
   }
 
   function moveFocusAfter(id: string) {
-    const rows = visibleRows();
+    const rows = visibleRows(root.current!);
     const index = rows.findIndex((row) => row.dataset.row === id);
     const next = rows[index + 1] ?? rows[index - 1];
     requestAnimationFrame(() => {
       if (next?.isConnected) next.focus({ preventScroll: true });
       else
-        document
-          .querySelector<HTMLElement>(".page h1")
+        root.current
+          ?.querySelector<HTMLElement>(".page h1")
           ?.focus({ preventScroll: true });
     });
   }
@@ -534,6 +554,7 @@ export function App() {
   }
 
   usePlannerDrag({
+    root,
     reorder: (id, targetId, axis, position) => {
       const target = state.items.get(targetId);
       if (target) drop(id, target, axis, position);
@@ -573,7 +594,7 @@ export function App() {
   }
 
   function selectItem(item: Item, modifiers?: { shiftKey: boolean }) {
-    const ids = visibleRows(document.querySelector(".page")!).map(
+    const ids = visibleRows(root.current!.querySelector(".page")!).map(
       (row) => row.dataset.row!,
     );
     if (
@@ -855,40 +876,52 @@ export function App() {
       <a className="skip-link" href="#main-content">
         跳到主要内容
       </a>
-      <div className={"app " + (preferences.compact ? "compact-sidebar" : "")}>
-        <aside className="sidebar" aria-label="侧栏" inert={appIsInert}>
-          <button
-            className="brand"
-            type="button"
-            aria-label={productName}
-            title="折叠或展开侧栏"
-            onClick={() =>
-              setPreferences((value) => ({ ...value, compact: !value.compact }))
-            }
-          >
-            <svg className="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M8.5 18V6h4.25a3.75 3.75 0 0 1 0 7.5H8.5" />
-            </svg>
-            <span className="brand-text">{productName}</span>
-          </button>
-          <nav className="desktop-navigation" aria-label="主导航">
-            {sideLinks(false)}
-          </nav>
-          <div className="sidebar-bottom">
+      <div
+        ref={root}
+        className={"app " + (preferences.compact ? "compact-sidebar" : "")}
+      >
+        {!host && (
+          <aside className="sidebar" aria-label="侧栏" inert={appIsInert}>
             <button
-              className="nav-link"
-              aria-current={route.view === "settings" ? "page" : undefined}
-              onClick={() => navigate({ view: "settings" })}
-              title="设置"
+              className="brand"
+              type="button"
+              aria-label={productName}
+              title="折叠或展开侧栏"
+              onClick={() =>
+                setPreferences((value) => ({
+                  ...value,
+                  compact: !value.compact,
+                }))
+              }
             >
-              <Settings />
-              <span>设置</span>
+              <svg
+                className="brand-mark"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path d="M8.5 18V6h4.25a3.75 3.75 0 0 1 0 7.5H8.5" />
+              </svg>
+              <span className="brand-text">{productName}</span>
             </button>
-            {state.mode === "development" && (
-              <div className="environment">开发环境</div>
-            )}
-          </div>
-        </aside>
+            <nav className="desktop-navigation" aria-label="主导航">
+              {sideLinks(false)}
+            </nav>
+            <div className="sidebar-bottom">
+              <button
+                className="nav-link"
+                aria-current={route.view === "settings" ? "page" : undefined}
+                onClick={() => navigate({ view: "settings" })}
+                title="设置"
+              >
+                <Settings />
+                <span>设置</span>
+              </button>
+              {state.mode === "development" && (
+                <div className="environment">开发环境</div>
+              )}
+            </div>
+          </aside>
+        )}
         <main id="main-content" className="main">
           <header className="topbar" inert={appIsInert}>
             <div className="crumb">
@@ -1046,9 +1079,15 @@ export function App() {
           </div>
         </main>
       </div>
-      <nav className="mobile-nav" aria-label="移动端主导航" inert={appIsInert}>
-        {sideLinks(true)}
-      </nav>
+      {!host && (
+        <nav
+          className="mobile-nav"
+          aria-label="移动端主导航"
+          inert={appIsInert}
+        >
+          {sideLinks(true)}
+        </nav>
+      )}
       {!!selected.length && (
         <div className="batch-bar" aria-label="批量操作">
           <span>已选 {selected.length} 项</span>
@@ -1057,7 +1096,7 @@ export function App() {
             onClick={() => {
               const ids = [
                 ...new Set(
-                  visibleRows(document.querySelector(".page")!).map(
+                  visibleRows(root.current!.querySelector(".page")!).map(
                     (row) => row.dataset.row!,
                   ),
                 ),
@@ -1134,7 +1173,7 @@ export function App() {
           </button>
         </div>
       )}
-      {state.feedback && (
+      {!host && state.feedback && (
         <Feedback
           key={state.feedback.id}
           value={state.feedback}

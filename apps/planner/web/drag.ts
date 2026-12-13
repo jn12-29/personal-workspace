@@ -11,6 +11,7 @@ type Target =
   | { node: HTMLElement; attention: Attention }
   | { node: HTMLElement; id: string; axis: Order; position: Position };
 type Handlers = {
+  root: React.RefObject<HTMLDivElement | null>;
   reorder: (
     id: string,
     targetId: string,
@@ -118,7 +119,8 @@ export function usePlannerDrag(handlers: Handlers) {
         horizontal.scrollLeft += edgeSpeed(x, left, right);
       }
       const speed = edgeSpeed(y, 0, innerHeight);
-      if (speed) window.scrollBy(0, speed);
+      if (speed)
+        (handlers.root.current?.closest(".pane") ?? window).scrollBy(0, speed);
       paint(dropTarget(source, x, y));
       frame = requestAnimationFrame(scroll);
     }
@@ -128,7 +130,7 @@ export function usePlannerDrag(handlers: Handlers) {
       const node = (event.target as Element | null)?.closest<HTMLElement>(
         "[data-drag-item], [data-drag-date]",
       );
-      if (!node) return;
+      if (!node || !handlers.root.current?.contains(node)) return;
       const source: Source = node.dataset.dragItem
         ? { id: node.dataset.dragItem, kind: "item" }
         : {

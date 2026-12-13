@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { projectLink } from "../shared/commands.ts";
 import { z } from "zod";
 import {
   active,
@@ -256,6 +257,7 @@ const dataSchema = z.strictObject({
   settings: z.strictObject({
     timezone: z.string().refine(validTimezone).nullable(),
     theme: z.enum(["system", "light", "dark"]),
+    projectLinks: z.array(projectLink).optional(),
   }),
   items: z.array(itemSchema),
   series: z.array(seriesSchema),

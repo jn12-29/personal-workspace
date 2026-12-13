@@ -8,7 +8,8 @@
   },
   "workspaces": [
     "apps/planner",
-    "apps/knowledge"
+    "apps/knowledge",
+    "apps/workspace"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",

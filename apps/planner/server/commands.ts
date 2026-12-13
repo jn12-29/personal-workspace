@@ -314,7 +314,21 @@ function apply(
       payload.initialize && existing.timezone
         ? existing.timezone
         : (payload.timezone ?? existing.timezone);
-    const next = { timezone, theme: payload.theme ?? existing.theme };
+    const next = {
+      ...existing,
+      timezone,
+      theme: payload.theme ?? existing.theme,
+    };
+    if (payload.link) {
+      const { target, connected } = payload.link;
+      const links = existing.projectLinks ?? [];
+      if (connected) {
+        const item = getItem(m.db, target.project);
+        if (!item || item.deletedAt) reject("NOT_FOUND", "找不到这个项目。");
+        if (!links.some((link) => equal(link, target)))
+          next.projectLinks = [...links, target];
+      } else next.projectLinks = links.filter((link) => !equal(link, target));
+    }
     if (!equal(existing, next)) m.setPreferences(next);
     return "已保存设置";
   }

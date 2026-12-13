@@ -237,7 +237,9 @@ export function Row({
           onActivate();
         } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
           event.preventDefault();
-          const visible = visibleRows();
+          const visible = visibleRows(
+            event.currentTarget.closest(".app") ?? document,
+          );
           visible[
             visible.indexOf(event.currentTarget) +
               (event.key === "ArrowUp" ? -1 : 1)

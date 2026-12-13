@@ -9,6 +9,11 @@ import {
 } from "./records.ts";
 
 export const idSchema = z.uuid();
+export const projectLink = z.strictObject({
+  project: idSchema,
+  note: idSchema,
+  parent: idSchema.nullable(),
+});
 const title = z
   .string()
   .trim()
@@ -135,6 +140,9 @@ export const payloadSchema = z.union([
     theme: z.enum(["system", "light", "dark"]).optional(),
     timezone: timezone.optional(),
     initialize: z.boolean().optional(),
+    link: z
+      .strictObject({ target: projectLink, connected: z.boolean() })
+      .optional(),
   }),
   z.strictObject({ kind: z.enum(["undo", "redo"]), targetId: idSchema }),
   agentUndo,

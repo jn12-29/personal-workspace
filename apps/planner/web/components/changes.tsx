@@ -124,7 +124,7 @@ export function StagedChangeLink({ open }: { open: (id: string) => void }) {
 }
 
 export function AgentSettings() {
-  const command = `planner config --server "${location.origin}"`;
+  const command = `planner config --server "${document.documentElement.dataset.planner ?? location.origin}"`;
   const commandField = useRef<HTMLInputElement>(null);
 
   async function copyCommand() {
@@ -1072,8 +1072,8 @@ function ReviewChanges({
       </div>
       <footer className="modal-actions change-footer">
         <span role="status">
-          应用 {applicationCount} 组 · 未选{" "}
-          {data.groups.length - desired.size} 组 · 编辑 {changed.size} 组
+          应用 {applicationCount} 组 · 未选 {data.groups.length - desired.size}{" "}
+          组 · 编辑 {changed.size} 组
           {uncertain && !applying
             ? " · 等待核对提交结果"
             : dirty || checking

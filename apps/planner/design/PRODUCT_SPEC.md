@@ -1,5 +1,7 @@
 # Personal Planner 产品规格
 
+Workspace 的项目关联通过 `settings.link` 修改。`target` 包含 project、note、parent 三个 ID，根节点的 parent 为 null。`connected` 为 true 时建立关联，为 false 时解除。关联保存在 `settings.projectLinks`，随设置一起撤销、导出和恢复。
+
 Personal Planner 是运行在自己 Mac 上的单用户规划工作台。打开就能看到正在推进的事项，随时记下想法和进展，按需改计划，完成后还能查回。网页和获得授权的外部 Shell Agent 操作同一工作区。Agent 在 Planner 外生成建议，Planner 负责保存、审阅和执行。
 
 主语言为简体中文，支持中英文混排。按数据完整性、安全、操作正确性、可访问性及响应速度的顺序取舍。高频动作直接可达，必要确认紧贴风险，状态和可恢复路径清晰。应用范围为个人规划和记录，部署在本机或可信私有网络。

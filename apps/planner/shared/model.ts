@@ -51,7 +51,13 @@ export interface Item {
 }
 
 export type Editable = Pick<Item, EditableField>;
+export interface ProjectLink {
+  project: string;
+  note: string;
+  parent: string | null;
+}
 export interface WorkspaceSettings {
+  projectLinks?: ProjectLink[];
   timezone: string | null;
   theme: "system" | "light" | "dark";
 }
