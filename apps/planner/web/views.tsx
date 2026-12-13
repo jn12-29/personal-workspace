@@ -51,9 +51,11 @@ import {
   reminders,
   type DateEvent,
 } from "./selectors.ts";
+import { ContinueReading, useStream } from "./stream.tsx";
 import { useResource } from "./resource.ts";
 import {
   Records,
+  ReadingBody,
   recordDatePreferencesKey,
   useTreeRecords,
 } from "./components/records.tsx";
@@ -94,13 +96,7 @@ const List = memo(function List({
         <Empty>{empty}</Empty>
       )}
       {items.length > limit && (
-        <button
-          type="button"
-          className="button quiet"
-          onClick={() => setLimit(limit + 120)}
-        >
-          显示更多事项
-        </button>
+        <ContinueReading key={limit} more={() => setLimit(limit + 120)} />
       )}
     </Rows>
   );
@@ -472,12 +468,7 @@ export function Tree({
           )}
         </Rows>
         {visible > limit && (
-          <button
-            className="button quiet"
-            onClick={() => setLimit(limit + 100)}
-          >
-            显示更多事项
-          </button>
+          <ContinueReading key={limit} more={() => setLimit(limit + 100)} />
         )}
         {!root && add()}
       </Section>
@@ -829,56 +820,21 @@ interface Results {
   count?: number;
 }
 
-function Pagination({
-  offset,
-  total,
-  onChange,
-}: {
-  offset: number;
-  total: number;
-  onChange: (offset: number) => void;
-}) {
-  if (offset === 0 && total <= 50) return null;
-  return (
-    <div className="pagination">
-      <button
-        className="button quiet"
-        disabled={!offset}
-        onClick={() => onChange(offset - 50)}
-      >
-        上一页
-      </button>
-      <span>
-        {offset + 1}–{Math.min(offset + 50, total)} / {total}
-      </span>
-      <button
-        className="button quiet"
-        disabled={offset + 50 >= total}
-        onClick={() => onChange(offset + 50)}
-      >
-        下一页
-      </button>
-    </div>
-  );
-}
-
 function AgentHistory({
   revision,
   timezone,
-  offset,
-  onPage,
+
   undo,
   pending,
 }: {
   revision: number;
   timezone: string;
-  offset: number;
-  onPage: (offset: number) => void;
+
   undo: (id: string) => void;
   pending: ReadonlySet<string>;
 }) {
-  const state = useResource<{ rows: AgentActivity[]; total: number }>(
-    "/agent-activity?offset=" + offset,
+  const state = useStream<{ rows: AgentActivity[]; total: number }>(
+    "/agent-activity",
     revision,
   );
   const format = new Intl.DateTimeFormat("zh-CN", {
@@ -886,7 +842,7 @@ function AgentHistory({
     timeStyle: "short",
     timeZone: timezone,
   });
-  if (state.error)
+  if (state.error && !state.data)
     return (
       <button className="button quiet" onClick={state.retry}>
         无法读取 Agent 活动。重试
@@ -942,7 +898,13 @@ function AgentHistory({
           ),
         )}
       </ul>
-      <Pagination offset={offset} total={state.data.total} onChange={onPage} />
+      {state.error ? (
+        <button className="button quiet" onClick={state.retry}>
+          无法读取 Agent 活动。重试
+        </button>
+      ) : (
+        state.tail
+      )}
     </>
   );
 }
@@ -970,18 +932,13 @@ export function History({
     "done",
   );
   const [days, setDays] = useState("0");
-  const [offset, setOffset] = useState(0);
-  const state = useResource<Results>(
+
+  const state = useStream<Results>(
     scope === "agent" || scope === "recordsTrash"
       ? null
-      : "/history?scope=" + scope + "&days=" + days + "&offset=" + offset,
+      : "/history?scope=" + scope + "&days=" + days,
     revision,
   );
-  const total = state.data?.total;
-  useEffect(() => {
-    if (offset && total !== undefined && offset >= total)
-      setOffset(Math.max(0, Math.floor((total - 1) / 50) * 50));
-  }, [offset, total]);
   const records = new Map<string, ResultRow[]>();
   for (const result of state.data?.rows ?? []) {
     const timestamp =
@@ -1006,7 +963,6 @@ export function History({
           active={scope}
           change={(next) => {
             setScope(next);
-            setOffset(0);
           }}
           name="历史类型"
         />
@@ -1020,8 +976,7 @@ export function History({
         <AgentHistory
           revision={revision}
           timezone={timezone}
-          offset={offset}
-          onPage={setOffset}
+
           undo={undoAgent}
           pending={pendingAgentUndos}
         />
@@ -1034,7 +989,6 @@ export function History({
                 value={days}
                 onChange={(event) => {
                   setDays(event.target.value);
-                  setOffset(0);
                 }}
               >
                 <option value="0">全部</option>
@@ -1078,13 +1032,7 @@ export function History({
               </Rows>
             </Section>
           ))}
-          {state.data && (
-            <Pagination
-              offset={offset}
-              total={state.data.total}
-              onChange={setOffset}
-            />
-          )}
+          {state.tail}
         </>
       )}
     </>
@@ -1110,17 +1058,18 @@ export function Review({
 }) {
   const [days, setDays] = useState("7");
   const [range, setRange] = useState({ from: "", to: "", item: "" });
-  const [offset, setOffset] = useState(0);
+
   const query = new URLSearchParams({
     days,
     limit: "50",
-    offset: String(offset),
   });
   for (const [key, value] of Object.entries(range))
     if (value) query.set(key, value);
-  const state = useResource<{
+  const state = useStream<{
     rows: ResultRow[];
     stale: ResultRow[];
+    staleTotal: number;
+    pendingTotal: number;
     inbox: number;
     total: number;
     pending: ResultRow[];
@@ -1129,10 +1078,18 @@ export function Review({
       total: number;
     };
   }>("/review?" + query, revision);
-  const groups = Map.groupBy(
-    state.data?.rows ?? [],
-    (result) => result.path.split(" / ")[0] || "无上级事项",
-  );
+  const stale = state.chunks?.flatMap((c) => c.stale) ?? [];
+  const pending = state.chunks?.flatMap((c) => c.pending) ?? [];
+  const data = state.data;
+  const next = !data
+    ? null
+    : data.rows.length < data.total
+      ? "ended"
+      : stale.length < data.staleTotal
+        ? "stale"
+        : data.records.rows.length < data.records.total
+          ? "records"
+          : "pending";
   return (
     <>
       <div className="view-tools">
@@ -1148,7 +1105,6 @@ export function Review({
           active={days}
           change={(value) => {
             setDays(value);
-            setOffset(0);
           }}
           name="复盘时间范围"
         />
@@ -1161,7 +1117,6 @@ export function Review({
             value={range.from}
             onChange={(e) => {
               setRange({ ...range, from: e.target.value });
-              setOffset(0);
             }}
           />
         </label>
@@ -1172,7 +1127,6 @@ export function Review({
             value={range.to}
             onChange={(e) => {
               setRange({ ...range, to: e.target.value });
-              setOffset(0);
             }}
           />
         </label>
@@ -1182,7 +1136,6 @@ export function Review({
           value={range.item}
           change={(item) => {
             setRange({ ...range, item });
-            setOffset(0);
           }}
         />
       </div>
@@ -1193,61 +1146,71 @@ export function Review({
       )}
       {state.data && (
         <>
-          {groups.size ? (
-            [...groups].map(([group, results]) => (
-              <Section key={group} title={group} count={results.length}>
-                <Rows>
-                  {results.map(({ item, path }) =>
-                    row(item, { context: "history", path }),
-                  )}
-                </Rows>
-              </Section>
-            ))
+          {state.data.total ? (
+            state.chunks?.flatMap(({ rows }, index) =>
+              [
+                ...Map.groupBy(
+                  rows,
+                  (result) => result.path.split(" / ")[0] || "无上级事项",
+                ),
+              ].map(([group, results]) => (
+                <Section
+                  key={index + ":" + group}
+                  title={group}
+                  count={results.length}
+                >
+                  <Rows>
+                    {results.map(({ item, path }) =>
+                      row(item, { context: "history", path }),
+                    )}
+                  </Rows>
+                </Section>
+              )),
+            )
           ) : (
             <Empty>这段时间没有已结束事项。</Empty>
           )}
-          <Section title="超过 7 日没有进展" count={state.data.stale.length}>
+          {next === "ended" && state.tail}
+          <Section title="超过 7 日没有进展" count={state.data.staleTotal}>
             <Rows>
-              {state.data.stale.length ? (
-                state.data.stale.map(({ item, path }) => row(item, { path }))
+              {stale.length ? (
+                stale.map(({ item, path }) => row(item, { path }))
               ) : (
                 <Empty>当前与接下来没有需要回顾的旧事项。</Empty>
               )}
             </Rows>
           </Section>
+          {next === "stale" && state.tail}
           {state.data.records.rows.length > 0 && (
-            <Section title="期间记录" count={state.data.records.rows.length}>
+            <Section title="期间记录" count={state.data.records.total}>
               {state.data.records.rows.map((record) => (
-                <button
-                  className="record-row"
-                  key={record.id}
-                  onClick={() => openRecord(record.id)}
-                >
-                  <span>{record.body.trim().split("\n")[0].slice(0, 120)}</span>
-                  <span className="record-meta">
-                    录入 {localDay(new Date(record.createdAt), timezone)}
-                    {record.occurredOn && " · 发生 " + record.occurredOn}
-                    {record.source === "agent" && " · Agent"}
-                  </span>
-                </button>
+                <article key={record.id}>
+                  <button
+                    className="record-row"
+                    onClick={() => openRecord(record.id)}
+                  >
+                    <span>详情</span>
+                    <span className="record-meta">
+                      录入 {localDay(new Date(record.createdAt), timezone)}
+                      {record.occurredOn && " · 发生 " + record.occurredOn}
+                      {record.source === "agent" && " · Agent"}
+                    </span>
+                  </button>
+                  <ReadingBody preview={record} />
+                </article>
               ))}
             </Section>
           )}
-          {!!state.data.pending.length && (
+          {next === "records" && state.tail}
+          {!!pending.length && (
             <details className="timeline-aux">
               <summary>仍待处理</summary>
               <Rows>
-                {state.data.pending.map(({ item, path }) =>
-                  row(item, { path }),
-                )}
+                {pending.map(({ item, path }) => row(item, { path }))}
               </Rows>
+              {next === "pending" && state.tail}
             </details>
           )}
-          <Pagination
-            offset={offset}
-            total={Math.max(state.data.total, state.data.records.total)}
-            onChange={setOffset}
-          />
           <button className="inbox-entry" onClick={inbox}>
             <NotebookPen />
             <span>{labels.inbox}</span>

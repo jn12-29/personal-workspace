@@ -82,6 +82,42 @@ export function recordCounts(
   return counts;
 }
 
+function directOrder(db: DatabaseSync, itemId: string) {
+  const ids = settings(db).recordOrders?.[itemId];
+  if (!ids?.length) return "";
+  const positions = new Map(ids.map((id, i) => [id, i]));
+  db.function(
+    "planner_record_position",
+    { deterministic: true },
+    (id) => positions.get(String(id)) ?? -1,
+  );
+  return "planner_record_position(id), ";
+}
+
+export function reorderRecords(
+  db: DatabaseSync,
+  itemId: string,
+  move: { id: string; target: string; after: boolean },
+) {
+  const ids = db
+    .prepare(
+      "SELECT record_id FROM record_links JOIN records ON records.id=record_id WHERE item_id=? AND deleted_at IS NULL ORDER BY " +
+        directOrder(db, itemId) +
+        "created_at DESC, id",
+    )
+    .all(itemId)
+    .map((row) => String(row.record_id));
+  if (
+    move.id === move.target ||
+    !ids.includes(move.id) ||
+    !ids.includes(move.target)
+  )
+    reject("NOT_FOUND", "记录关联已变化，请刷新后重试。");
+  ids.splice(ids.indexOf(move.id), 1);
+  ids.splice(ids.indexOf(move.target) + Number(move.after), 0, move.id);
+  return ids;
+}
+
 export function recordPage(
   db: DatabaseSync,
   options: {
@@ -160,9 +196,11 @@ export function recordPage(
   const where = " WHERE " + clauses.join(" AND ");
   const offset = options.offset ?? 0;
   const limit = options.limit ?? 50;
+  const manual =
+    options.direct && options.itemId ? directOrder(db, options.itemId) : "";
   const order = usesOccurrence
     ? ` ORDER BY ${date} DESC, created_at DESC, id`
-    : " ORDER BY created_at DESC, id";
+    : " ORDER BY " + manual + "created_at DESC, id";
   const pagination = order + " LIMIT ? OFFSET ?";
   const selectPage = query
     ? `SELECT ${recordColumns}, page.total FROM (

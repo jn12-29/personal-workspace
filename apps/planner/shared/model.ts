@@ -58,6 +58,7 @@ export interface ProjectLink {
 }
 export interface WorkspaceSettings {
   projectLinks?: ProjectLink[];
+  recordOrders?: Record<string, string[]>;
   timezone: string | null;
   theme: "system" | "light" | "dark";
 }

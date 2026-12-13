@@ -489,3 +489,21 @@ test("A18 — two clients completing the same repeating item create one successo
   );
   db.close();
 });
+
+test("Review streams stale and pending items beyond the first batch", () => {
+  const { db, create, send } = scenario();
+  for (const title of ["first", "second", "third"]) {
+    const id = create(title, { attention: "now" });
+    send(
+      { kind: "update", id, fields: { notes: title }, base: { notes: "" } },
+      { now: new Date(Date.now() - 9 * 86_400_000) },
+    );
+  }
+  const all = review(db, 7, { full: true });
+  const first = review(db, 7, { limit: 2 });
+  const last = review(db, 7, { limit: 2, offset: 2 });
+  assert.equal(first.nextOffset, 2);
+  assert.deepEqual([...first.stale, ...last.stale], all.stale);
+  assert.deepEqual([...first.pending, ...last.pending], all.pending);
+  db.close();
+});

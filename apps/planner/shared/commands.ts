@@ -140,6 +140,14 @@ export const payloadSchema = z.union([
     theme: z.enum(["system", "light", "dark"]).optional(),
     timezone: timezone.optional(),
     initialize: z.boolean().optional(),
+    recordOrder: z
+      .strictObject({
+        itemId: idSchema,
+        move: z
+          .strictObject({ id: idSchema, target: idSchema, after: z.boolean() })
+          .nullable(),
+      })
+      .optional(),
     link: z
       .strictObject({ target: projectLink, connected: z.boolean() })
       .optional(),

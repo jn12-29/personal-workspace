@@ -25,6 +25,7 @@ import {
   applyRecord,
   getRecord,
   linkedRecords,
+  reorderRecords,
   recordSemantic,
 } from "./records.ts";
 import type { RecordCommand } from "../shared/records.ts";
@@ -319,6 +320,14 @@ function apply(
       timezone,
       theme: payload.theme ?? existing.theme,
     };
+    if (payload.recordOrder) {
+      const { itemId, move } = payload.recordOrder;
+      const orders = { ...existing.recordOrders };
+      if (move) orders[itemId] = reorderRecords(m.db, itemId, move);
+      else delete orders[itemId];
+      if (Object.keys(orders).length) next.recordOrders = orders;
+      else delete next.recordOrders;
+    }
     if (payload.link) {
       const { target, connected } = payload.link;
       const links = existing.projectLinks ?? [];
@@ -330,6 +339,8 @@ function apply(
       } else next.projectLinks = links.filter((link) => !equal(link, target));
     }
     if (!equal(existing, next)) m.setPreferences(next);
+    if (payload.recordOrder)
+      return payload.recordOrder.move ? "已调整记录顺序" : "已恢复时间顺序";
     return "已保存设置";
   }
   return applyItem(m, payload as SingleCommand);

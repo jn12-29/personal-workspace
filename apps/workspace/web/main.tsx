@@ -1,3 +1,4 @@
+import { useSort, rearrange } from "../../../packages/ui/sort.ts";
 import { Divider, columns } from "./divider.tsx";
 import { Preferences } from "./settings.tsx";
 import { useState, useEffect, useRef } from "react";
@@ -120,6 +121,11 @@ function Shell({ origins }: { origins: Origins }) {
     [compact, setCompact] = useState(compactSplit.matches),
     [drawer, show] = useState(false);
   const { current, tabs, panel, other, ratio } = layout;
+  const tabSort = useSort(
+    (move) =>
+      set((l) => ({ ...l, tabs: rearrange(l.tabs, move, (key) => key) })),
+    true,
+  );
   const [recent, visit] = useState<string[]>(() =>
     JSON.parse(localStorage.getItem(accessKey) ?? "[]"),
   );
@@ -342,10 +348,15 @@ function Shell({ origins }: { origins: Origins }) {
                         : "")
                   }
                   key={key}
+                  {...tabSort.row(key)}
                 >
                   <button
+                    {...(tabs.length > 1 ? tabSort.handle(tabs, key) : {})}
                     aria-current={current === key ? "page" : undefined}
-                    title={title(key)}
+                    title={
+                      title(key) +
+                      (tabs.length > 1 ? " · 拖动排序，Alt + ← → 移动" : "")
+                    }
                     onClick={() => open(key)}
                   >
                     <Icon />

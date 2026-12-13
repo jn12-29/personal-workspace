@@ -799,13 +799,35 @@ fieldset[aria-busy] {
     padding-top: 18px;
   }
 }
-.pdf-reader canvas {
-  width: 100%;
-  height: auto;
-  margin: 15px 0;
+.pdf-reader {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
 }
-.pdf-reader .actions {
+.pdf-reader header {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.pdf-reader header a {
+  color: var(--accent);
+}
+.pdf-frame {
+  flex: 1;
+  position: relative;
+}
+.pdf-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--secondary);
+  color-scheme: light;
 }
 .tabbar .breadcrumb {
   margin-right: auto;

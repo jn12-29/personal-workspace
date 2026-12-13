@@ -1,0 +1,75 @@
+[data-sort-handle] {
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+}
+[data-sort-handle="grip"],
+[data-sort-handle="tab"] svg {
+  touch-action: none;
+}
+[data-sort-handle="grip"] {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  color: var(--muted);
+  width: 30px;
+  min-height: 38px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+[data-sort-handle="grip"] svg {
+  width: 16px;
+  height: 16px;
+}
+[data-sorting] {
+  opacity: 0.55;
+}
+[data-sorting] [data-sort-handle] {
+  cursor: grabbing;
+  scale: none;
+}
+[data-insert] {
+  background: var(--tint);
+  position: relative;
+}
+[data-insert]::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+  border-radius: 3px;
+  background: var(--accent);
+}
+[data-sort-axis="y"][data-insert]::after {
+  inset-inline: 0;
+  height: 3px;
+}
+[data-sort-axis="y"][data-insert="before"]::after {
+  top: 0;
+}
+[data-sort-axis="y"][data-insert="after"]::after {
+  bottom: 0;
+}
+[data-sort-axis="x"][data-insert]::after {
+  inset-block: 3px;
+  width: 3px;
+}
+[data-sort-axis="x"][data-insert="before"]::after {
+  left: 0;
+}
+[data-sort-axis="x"][data-insert="after"]::after {
+  right: 0;
+}
+@media (pointer: coarse) {
+  [data-sort-handle="grip"] {
+    width: 36px;
+    min-height: 44px;
+  }
+}
+.record-moves {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}

@@ -1,3 +1,11 @@
+import { MoveActions } from "../../../../packages/ui/move-actions.tsx";
+import { useNearby } from "../nearby.ts";
+import {
+  useSort,
+  rearrange,
+  type Placement,
+} from "../../../../packages/ui/sort.ts";
+import { GripVertical, ChevronDown } from "lucide-react";
 import { recordHeading } from "../../shared/model.ts";
 import {
   startTransition,
@@ -6,7 +14,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ChevronLeft, ChevronRight, NotebookPen, X } from "lucide-react";
+import { useStream } from "../stream.tsx";
+import { X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { localDay, prettyDate } from "../../shared/dates.ts";
 import type { Item } from "../../shared/model.ts";
@@ -24,7 +33,6 @@ export type RecordPreview = PlannerRecord & {
 export type RecordPage = {
   rows: RecordPreview[];
   total: number;
-  nextOffset: number | null;
 };
 export const recordDatePreferencesKey = "xu-record-date-folds";
 
@@ -176,9 +184,10 @@ function relationLabel(record: RecordPreview, itemId: string) {
 
 export function useTreeRecords(
   open: (recordId: string, itemId: string) => void,
+  compact = false,
 ) {
   const { recordCounts, settings } = useWorkspace();
-  const [expanded, setExpanded] = useState<string>();
+  const [folded, fold] = useState(new Set<string>());
   const timezone =
     settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   function toggle(item: Item) {
@@ -188,17 +197,24 @@ export function useTreeRecords(
       <button
         type="button"
         className="tree-record-toggle"
-        aria-expanded={expanded === item.id}
+        aria-expanded={!folded.has(item.id)}
+        title={folded.has(item.id) ? "展开记录" : "收起记录"}
         aria-label={item.title + " 的关联记录 " + count + " 条"}
-        onClick={() => setExpanded(expanded === item.id ? undefined : item.id)}
+        onClick={() =>
+          fold((prev) => {
+            const next = new Set(prev);
+            if (!next.delete(item.id)) next.add(item.id);
+            return next;
+          })
+        }
       >
-        <NotebookPen aria-hidden="true" />
+        <ChevronDown aria-hidden="true" />
         记录 {count}
       </button>
     );
   }
   function list(item: Item, depth = 0) {
-    if (expanded !== item.id || !recordCounts[item.id]) return null;
+    if (folded.has(item.id) || !recordCounts[item.id]) return null;
     return (
       <div
         className={
@@ -211,6 +227,7 @@ export function useTreeRecords(
           key={item.id}
           scope="all"
           direct
+          compact={compact}
           itemId={item.id}
           timezone={timezone}
           open={(id) => open(id, item.id)}
@@ -221,12 +238,135 @@ export function useTreeRecords(
   return { toggle, list };
 }
 
+export function ReadingBody({ preview }: { preview: RecordPreview }) {
+  const { seen, ref } = useNearby();
+  const resource = useResource<PlannerRecord>(
+    preview.truncated && seen ? "/records/" + preview.id : null,
+    preview.revision,
+  );
+  return (
+    <div
+      className="linked-body markdown"
+      ref={preview.truncated ? ref : undefined}
+    >
+      <ReactMarkdown skipHtml>
+        {resource.data?.body ?? preview.body}
+      </ReactMarkdown>
+      {resource.error ? (
+        <button className="button quiet" onClick={resource.retry}>
+          无法读取全文，重试
+        </button>
+      ) : (
+        resource.loading && <span role="status">正在读取全文…</span>
+      )}
+    </div>
+  );
+}
+
+function LinkedRows({
+  compact,
+  itemId,
+  rows,
+  open,
+  timezone,
+}: {
+  itemId: string;
+  rows: RecordPreview[];
+  compact: boolean;
+  open: (id: string) => void;
+  timezone: string;
+}) {
+  const { settings, pending } = useWorkspace();
+  const [menu, setMenu] = useState("");
+  function save(move: Placement | null) {
+    setMenu("");
+    void workspace.enqueue({ kind: "settings", recordOrder: { itemId, move } });
+  }
+  const sort = useSort((move) => {
+    if (rearrange(ordered, move, (r) => r.id) !== ordered) save(move);
+  });
+  const order = settings.recordOrders?.[itemId];
+  const rank = new Map(order?.map((id, i) => [id, i]));
+  const saved = order
+    ? rows.toSorted((a, b) => (rank.get(a.id) ?? -1) - (rank.get(b.id) ?? -1))
+    : rows;
+  const ordered = pending.reduce((list, entry) => {
+    const order =
+      entry.payload.kind === "settings" &&
+      !entry.issue &&
+      entry.payload.recordOrder;
+    return order && order.itemId === itemId && order.move
+      ? rearrange(list, order.move, (r) => r.id)
+      : list;
+  }, saved);
+  const ids = ordered.map((r) => r.id);
+  return (
+    <>
+      {ordered.map((record) => {
+        const title = recordHeading(record.body);
+        const excerpt = record.body.trim().slice(title.length).trim();
+        return (
+          <div key={record.id} {...sort.row(record.id)} className="linked-row">
+            <button
+              type="button"
+              className="record-row"
+              aria-label={compact ? undefined : "查看记录详情 " + title}
+              onClick={() => open(record.id)}
+            >
+              {compact && <span className="record-title">{title}</span>}
+              {compact && excerpt && (
+                <span className="record-excerpt">{excerpt.slice(0, 180)}</span>
+              )}
+              <span className="record-meta">
+                {prettyDate(
+                  record.occurredOn ??
+                    localDay(new Date(record.createdAt), timezone),
+                )}{" "}
+                · {relationLabel(record, itemId)}
+                {record.archived
+                  ? " · 已封存"
+                  : record.remindOnHome
+                    ? " · 首页提醒"
+                    : ""}
+                {record.source === "agent" && " · Agent"}
+                {!compact && <span className="record-open">详情 ›</span>}
+              </span>
+            </button>
+            {ids.length > 1 && (
+              <button
+                type="button"
+                {...sort.handle(ids, record.id)}
+                title="拖动排序，点按调整位置"
+                aria-label={"调整记录顺序 " + title}
+                aria-expanded={menu === record.id}
+                onClick={() => setMenu(menu === record.id ? "" : record.id)}
+              >
+                <GripVertical />
+              </button>
+            )}
+            {menu === record.id && (
+              <MoveActions ids={ids} id={record.id} move={save} />
+            )}
+            {!compact && <ReadingBody preview={record} />}
+          </div>
+        );
+      })}
+      {settings.recordOrders?.[itemId] && (
+        <button className="text-button" onClick={() => save(null)}>
+          恢复时间顺序
+        </button>
+      )}
+    </>
+  );
+}
+
 export function Records({
   scope,
   itemId,
   timezone,
   open,
   direct = false,
+  compact = false,
   empty = true,
 }: {
   scope: RecordScope;
@@ -234,32 +374,33 @@ export function Records({
   timezone: string;
   open: (id: string) => void;
   direct?: boolean;
+  compact?: boolean;
   empty?: boolean;
 }) {
   const state = useWorkspace();
-  const [offset, setOffset] = useState(0);
+
+  const { seen, ref } = useNearby();
   const limit = itemId ? 8 : 25;
   const params = new URLSearchParams({
     scope,
-    offset: String(offset),
+
     limit: String(limit),
   });
   if (itemId) params.set("item", itemId);
   if (direct) params.set("direct", "1");
-  const resource = useResource<RecordPage>(
-    "/records?" + params,
-    state.revision,
+  const resource = useStream<RecordPage>(
+    direct && !seen ? null : "/records?" + params,
+    direct && itemId ? (state.recordRevisions[itemId] ?? 0) : state.revision,
+    limit,
   );
   const fromServer = resource.data?.rows ?? [];
-  const drafts = offset
-    ? []
-    : state.pending
-        .flatMap((entry) => pendingRecord(entry) ?? [])
-        .filter((record) => !fromServer.some((row) => row.id === record.id))
-        .filter(
-          (record) =>
-            !itemId || record.links.some((link) => link.itemId === itemId),
-        );
+  const drafts = state.pending
+    .flatMap((entry) => pendingRecord(entry) ?? [])
+    .filter((record) => !fromServer.some((row) => row.id === record.id))
+    .filter(
+      (record) =>
+        !itemId || record.links.some((link) => link.itemId === itemId),
+    );
   const list = [...drafts, ...fromServer]
     .map((r) => localEdit(r, state.pending))
     .filter((record) => {
@@ -273,35 +414,33 @@ export function Records({
       if (scope === "home") return record.remindOnHome;
       return true;
     });
-  const days = Map.groupBy(list, ({ createdAt }) =>
+  const days = Map.groupBy(direct ? [] : list, ({ createdAt }) =>
     localDay(new Date(createdAt), timezone),
   );
   const renderRows = (records: RecordPage["rows"]) =>
     records.map((record) => (
-      <button
-        key={record.id}
-        className="record-row"
-        onClick={() => open(record.id)}
-      >
-        <span className="record-title">{recordHeading(record.body)}</span>
-        {!direct && record.body.trim() !== recordHeading(record.body) && (
-          <span className="record-excerpt">
-            {record.excerpt ?? record.body.trim().slice(0, 180)}
+      <article key={record.id}>
+        <button
+          className="record-row"
+          aria-label={"查看记录详情 " + recordHeading(record.body)}
+          onClick={() => open(record.id)}
+        >
+          <span className="record-open">详情</span>
+          <span className="record-meta">
+            {itemId ? relationLabel(record, itemId) : "记录"}
+            {record.source === "agent" && " · Agent"}
+            {record.occurredOn && ` · 发生于 ${record.occurredOn}`}
+            {record.archived
+              ? " · 已封存"
+              : scope !== "home" && record.remindOnHome && " · 首页提醒"}
+            {state.syncing.has(record.id) && " · 待同步"}
           </span>
-        )}
-        <span className="record-meta">
-          {itemId ? relationLabel(record, itemId) : "记录"}
-          {record.source === "agent" && " · Agent"}
-          {record.occurredOn && ` · 发生于 ${record.occurredOn}`}
-          {record.archived
-            ? " · 已封存"
-            : scope !== "home" && record.remindOnHome && " · 首页提醒"}
-          {state.syncing.has(record.id) && " · 待同步"}
-        </span>
-      </button>
+        </button>
+        <ReadingBody preview={record} />
+      </article>
     ));
   const content = (
-    <div className="record-list">
+    <div className="record-list" ref={direct ? ref : undefined}>
       {resource.error && (
         <button type="button" className="button quiet" onClick={resource.retry}>
           无法读取记录，重试
@@ -315,35 +454,27 @@ export function Records({
       {!list.length && resource.data && empty && (
         <Empty>这里暂时没有记录。</Empty>
       )}
-      {[...days].map(([day, records]) => (
-        <section key={day} className="record-day">
-          <h3>{prettyDate(day)}</h3>
-          {renderRows(records)}
-        </section>
-      ))}
-      {(offset > 0 || resource.data?.nextOffset != null) && (
-        <div className="pagination">
-          <button
-            className="button quiet"
-            disabled={!offset}
-            onClick={() => setOffset(Math.max(0, offset - limit))}
-          >
-            <ChevronLeft /> 上一页
-          </button>
-          <button
-            className="button quiet"
-            disabled={resource.data?.nextOffset == null}
-            onClick={() => setOffset(resource.data!.nextOffset!)}
-          >
-            下一页 <ChevronRight />
-          </button>
-        </div>
+      {direct && itemId ? (
+        <LinkedRows
+          compact={compact}
+          itemId={itemId}
+          rows={list}
+          open={open}
+          timezone={timezone}
+        />
+      ) : (
+        [...days].map(([day, records]) => (
+          <section key={day} className="record-day">
+            <h3>{prettyDate(day)}</h3>
+            {renderRows(records)}
+          </section>
+        ))
       )}
+      {resource.tail}
     </div>
   );
   if (scope !== "home") return content;
-  if (!list.length && !offset && !resource.data?.nextOffset && !resource.error)
-    return null;
+  if (!list.length && !resource.tail && !resource.error) return null;
   return (
     <section className="section" aria-labelledby="home-record-reminders">
       <div className="section-heading">

@@ -944,8 +944,7 @@ kbd {
 }
 
 .view-tools,
-.date-nav,
-.pagination {
+.date-nav {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -1835,10 +1834,6 @@ kbd {
 .journal-links .icon-button {
   width: 27px;
 }
-.journal-load {
-  display: flex;
-  margin: 10px auto;
-}
 @media (max-width: 640px) {
   .journal-toolbar .record-filters {
     flex: 1 1 auto;
@@ -2306,26 +2301,70 @@ kbd {
   padding: 2px 8px;
   margin-block: 4px 10px;
 }
-.tree-record-list .record-day {
-  margin: 6px 0;
+.tree-record-toggle svg {
+  transition: rotate var(--standard) var(--out);
 }
-.tree-record-list .record-day h3 {
-  margin: 0 8px;
-  font-size: 12px;
-  font-weight: 500;
+.tree-record-toggle[aria-expanded="false"] svg {
+  rotate: -90deg;
 }
-.tree-record-list .record-row {
+.tree-record-list .record-list:empty {
+  min-height: 54px;
+}
+.linked-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border);
+}
+.linked-row .record-row {
+  min-width: 0;
+  flex: 1;
   font-size: 14px;
-  padding-block: 6px;
+  padding: 7px 6px;
+  border: 0;
 }
-.tree-record-list .record-title {
+.linked-row .record-title,
+.linked-row .record-excerpt {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.linked-row .record-excerpt {
+  font-size: 13px;
+  white-space: pre-line;
+}
+.linked-row .record-meta {
+  font-size: 12px;
+}
 @media (pointer: coarse) {
   .tree-record-toggle {
     min-height: 40px;
   }
+}
+.linked-body {
+  flex-basis: 100%;
+  min-width: 0;
+  padding: 0 6px 10px;
+  line-height: 1.7;
+  font-size: 15px;
+  user-select: text;
+}
+.linked-body > :first-child {
+  margin-top: 0;
+}
+.linked-body > :last-child {
+  margin-bottom: 0;
+}
+.markdown img {
+  max-width: 100%;
+  height: auto;
+}
+.linked-body :is(h1, h2, h3) {
+  font-size: 1.08em;
+}
+.record-open {
+  color: var(--accent);
+  margin-inline-start: 10px;
+  white-space: nowrap;
 }

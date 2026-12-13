@@ -1,3 +1,4 @@
+import { ContinueReading } from "../stream.tsx";
 import { useMemo, useState } from "react";
 import type { ChangePreview } from "../../shared/change-sets.ts";
 import { todayIn } from "../../shared/dates.ts";
@@ -142,13 +143,7 @@ export function ChangeTimeline({
                 ))}
             </ol>
             {comparison.rows.length > limit && (
-              <button
-                type="button"
-                className="button quiet"
-                onClick={() => setLimit(limit + 12)}
-              >
-                显示更多变化
-              </button>
+              <ContinueReading key={limit} more={() => setLimit(limit + 12)} />
             )}
             <div className="change-timeline-controls">
               <Segmented

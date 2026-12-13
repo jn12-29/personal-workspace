@@ -268,3 +268,50 @@ test("Archiving suspends reminders and inbox membership without losing links", (
   assert.equal(recordPage(db, { scope: "home" }).rows[0].body, "讨论笔记");
   db.close();
 });
+
+test("Manual reading order belongs to one item and preserves chronology and undo", () => {
+  const { db, create, send } = scenario();
+  const itemId = create("阅读顺序"),
+    other = create("另一事项");
+  for (let i = 0; i < 10; i++)
+    send({
+      kind: "recordCreate",
+      id: randomUUID(),
+      body: "正文" + i,
+      links: [
+        { itemId, role: "related" },
+        { itemId: other, role: "related" },
+      ],
+    });
+  const ids = (item = itemId, direct = true) =>
+    recordPage(db, { scope: "all", itemId: item, direct }).rows.map(
+      (r) => r.id,
+    );
+  const before = ids(),
+    last = before.at(-1)!;
+  const change = send({
+    kind: "settings",
+    recordOrder: {
+      itemId,
+      move: { id: last, target: before[0], after: false },
+    },
+  });
+  assert.deepEqual(ids(), [last, ...before.slice(0, -1)]);
+  assert.deepEqual(ids(other), before);
+  assert.deepEqual(ids(itemId, false), before);
+  assert.equal(
+    recordPage(db, { direct: true, itemId, query: "正文", limit: 1 }).rows[0]
+      .id,
+    last,
+  );
+  send({ kind: "undo", targetId: change.undoId! });
+  assert.deepEqual(ids(), before);
+  send({
+    kind: "settings",
+    recordOrder: { itemId, move: { id: before[0], target: last, after: true } },
+  });
+  assert.equal(ids().at(-1), before[0]);
+  send({ kind: "settings", recordOrder: { itemId, move: null } });
+  assert.deepEqual(ids(), before);
+  db.close();
+});

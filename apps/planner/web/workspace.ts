@@ -50,6 +50,7 @@ interface WorkspaceView {
   fullLoad: "idle" | "loading" | "error";
   childCounts: Record<string, ChildCount>;
   inboxRecords: number;
+  recordRevisions: Record<string, number>;
   recordCounts: Record<string, number>;
   pending: Pending[];
   syncing: ReadonlySet<string>;
@@ -208,6 +209,7 @@ class Workspace {
     fullLoad: "idle",
     childCounts: {},
     inboxRecords: 0,
+    recordRevisions: {},
     recordCounts: {},
     pending: [],
     syncing: new Set(),
@@ -403,6 +405,12 @@ class Workspace {
         version: loaded.version,
         mode: loaded.mode,
         childCounts: loaded.childCounts,
+        recordRevisions: Object.fromEntries(
+          Object.keys(loaded.recordCounts ?? {}).map((id) => [
+            id,
+            loaded.revision,
+          ]),
+        ),
         recordCounts: loaded.recordCounts ?? {},
         inboxRecords: loaded.inboxRecords ?? 0,
       });
@@ -431,6 +439,14 @@ class Workspace {
       settings: patch.settings ?? this.current.settings,
       inboxRecords: patch.inboxRecords ?? this.current.inboxRecords,
       status: "ready",
+      recordRevisions: patch.recordCounts
+        ? {
+            ...this.current.recordRevisions,
+            ...Object.fromEntries(
+              Object.keys(patch.recordCounts).map((id) => [id, head.revision]),
+            ),
+          }
+        : this.current.recordRevisions,
       recordCounts: patch.recordCounts
         ? { ...this.current.recordCounts, ...patch.recordCounts }
         : this.current.recordCounts,

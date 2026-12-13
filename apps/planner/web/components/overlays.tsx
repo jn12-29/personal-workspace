@@ -13,7 +13,7 @@ import {
 import type { PlannerRecord } from "../../shared/records.ts";
 import { localDay } from "../../shared/dates.ts";
 import { Modal, Segmented } from "./primitives.tsx";
-import { useResource } from "../resource.ts";
+import { useStream, ContinueReading } from "../stream.tsx";
 import { useWorkspace, workspace, type Pending } from "../workspace.ts";
 import { BranchFilter, choicePath } from "./branch-filter.tsx";
 
@@ -36,7 +36,7 @@ export function SearchPanel({
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("active");
   const [index, setIndex] = useState(0);
-  const [offset, setOffset] = useState(0);
+
   const [selected, setSelected] = useState<string[]>([]);
   const [type, setType] = useState<"all" | "item" | "record">("all");
   const [filter, setFilter] = useState({ from: "", to: "", item: "" });
@@ -44,22 +44,21 @@ export function SearchPanel({
   const qs = new URLSearchParams({
     q: query,
     scope,
-    offset: String(offset),
+
     type,
   });
   for (const [key, value] of Object.entries(filter))
     if (value) qs.set(key, value);
-  const search = useResource<{
+  const search = useStream<{
     rows: ResultRow[];
     total: number;
     records?: { rows: (PlannerRecord & { excerpt: string })[]; total: number };
-  }>("/search?" + qs, revision, 150);
-  const rows = search.data?.rows ?? [];
-  const records = search.data?.records?.rows ?? [];
-  const total = Math.max(
-    search.data?.total ?? 0,
-    search.data?.records?.total ?? 0,
-  );
+  }>("/search?" + qs, revision, 50, 150);
+  const matches =
+    search.chunks?.flatMap((chunk) => [
+      ...chunk.rows,
+      ...(chunk.records?.rows ?? []),
+    ]) ?? [];
   const pick = (item: Item) => {
     close();
     open(item);
@@ -81,7 +80,6 @@ export function SearchPanel({
             onChange={(event) => {
               setQuery(event.target.value);
               setIndex(0);
-              setOffset(0);
             }}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing || event.keyCode === 229)
@@ -91,7 +89,7 @@ export function SearchPanel({
                 const next = Math.max(
                   0,
                   Math.min(
-                    rows.length + records.length - 1,
+                    matches.length - 1,
                     index + (event.key === "ArrowDown" ? 1 : -1),
                   ),
                 );
@@ -101,13 +99,11 @@ export function SearchPanel({
                     ".search-result:nth-child(" + (next + 1) + ")",
                   )
                   ?.scrollIntoView({ block: "nearest" });
-              } else if (
-                event.key === "Enter" &&
-                (rows[index] || records[index - rows.length])
-              ) {
+              } else if (event.key === "Enter" && matches[index]) {
                 event.preventDefault();
-                if (rows[index]) pick(rows[index].item);
-                else pickRecord(records[index - rows.length].id);
+                const match = matches[index];
+                if ("item" in match) pick(match.item);
+                else pickRecord(match.id);
               }
             }}
           />
@@ -124,7 +120,7 @@ export function SearchPanel({
             change={(next) => {
               setType(next);
               setIndex(0);
-              setOffset(0);
+
               setSelected([]);
             }}
           />
@@ -139,7 +135,7 @@ export function SearchPanel({
             change={(value) => {
               setScope(value);
               setIndex(0);
-              setOffset(0);
+
               setSelected([]);
             }}
           />
@@ -168,7 +164,6 @@ export function SearchPanel({
                 type="date"
                 value={filter.from}
                 onChange={(e) => {
-                  setOffset(0);
                   setFilter({ ...filter, from: e.target.value });
                 }}
               />
@@ -179,7 +174,6 @@ export function SearchPanel({
                 type="date"
                 value={filter.to}
                 onChange={(e) => {
-                  setOffset(0);
                   setFilter({ ...filter, to: e.target.value });
                 }}
               />
@@ -189,7 +183,6 @@ export function SearchPanel({
               onOpen={() => void workspace.loadAll()}
               value={filter.item}
               change={(item) => {
-                setOffset(0);
                 setFilter({ ...filter, item });
                 setIndex(0);
               }}
@@ -197,90 +190,97 @@ export function SearchPanel({
           </div>
         </details>
         <div className="search-results" ref={results}>
-          {rows.map(({ item, path }, rowIndex) => (
-            <div
-              className={
-                "search-result " + (rowIndex === index ? "current" : "")
-              }
-              key={item.id}
-            >
-              {scope !== "active" && (
-                <input
-                  type="checkbox"
-                  aria-label={"选择 " + item.title}
-                  checked={selected.includes(item.id)}
-                  onChange={(event) =>
-                    setSelected(
-                      event.target.checked
-                        ? [...selected, item.id]
-                        : selected.filter((id) => id !== item.id),
-                    )
+          {matches.map((match, rowIndex) => {
+            if ("item" in match) {
+              const { item, path } = match;
+              return (
+                <div
+                  className={
+                    "search-result " + (rowIndex === index ? "current" : "")
                   }
-                />
-              )}
-              <button
-                type="button"
-                className="search-pick"
-                onClick={() => pick(item)}
+                  key={item.id}
+                >
+                  {scope !== "active" && (
+                    <input
+                      type="checkbox"
+                      aria-label={"选择 " + item.title}
+                      checked={selected.includes(item.id)}
+                      onChange={(event) =>
+                        setSelected(
+                          event.target.checked
+                            ? [...selected, item.id]
+                            : selected.filter((id) => id !== item.id),
+                        )
+                      }
+                    />
+                  )}
+                  <button
+                    type="button"
+                    className="search-pick"
+                    onClick={() => pick(item)}
+                  >
+                    <span>
+                      {item.title}
+                      <small>
+                        事项 · {path || labels.attention[item.attention]}
+                        {!active(item)
+                          ? " · " +
+                            (item.deletedAt
+                              ? "回收站"
+                              : labels.lifecycle[item.lifecycle])
+                          : ""}
+                      </small>
+                    </span>
+                    <ChevronRight />
+                  </button>
+                  <button
+                    type="button"
+                    className="button quiet"
+                    onClick={() => {
+                      close();
+                      finish(item, active(item) ? "complete" : "restore");
+                    }}
+                  >
+                    {active(item) ? "完成" : "恢复"}
+                  </button>
+                </div>
+              );
+            }
+            const record = match;
+            return (
+              <div
+                className={
+                  "search-result " + (rowIndex === index ? "current" : "")
+                }
+                key={record.id}
               >
-                <span>
-                  {item.title}
-                  <small>
-                    事项 · {path || labels.attention[item.attention]}
-                    {!active(item)
-                      ? " · " +
-                        (item.deletedAt
-                          ? "回收站"
-                          : labels.lifecycle[item.lifecycle])
-                      : ""}
-                  </small>
-                </span>
-                <ChevronRight />
-              </button>
-              <button
-                type="button"
-                className="button quiet"
-                onClick={() => {
-                  close();
-                  finish(item, active(item) ? "complete" : "restore");
-                }}
-              >
-                {active(item) ? "完成" : "恢复"}
-              </button>
-            </div>
-          ))}
-          {records.map((record, at) => (
-            <div
-              className={
-                "search-result " + (rows.length + at === index ? "current" : "")
-              }
-              key={record.id}
-            >
-              <button
-                type="button"
-                className="search-pick"
-                onClick={() => pickRecord(record.id)}
-              >
-                <span>
-                  {recordHeading(record.body)}
-                  <small>
-                    记录 · {localDay(new Date(record.createdAt), timezone)}
-                    {record.links.length > 0 &&
-                      " · " +
-                        record.links
-                          .map(
-                            ({ itemId }) =>
-                              workspace.snapshot().items.get(itemId)?.title,
-                          )
-                          .filter(Boolean)
-                          .join(" / ")}
-                    {" · " + record.excerpt}
-                  </small>
-                </span>
-                <ChevronRight />
-              </button>
-            </div>
-          ))}
+                <button
+                  type="button"
+                  className="search-pick"
+                  onClick={() => pickRecord(record.id)}
+                >
+                  <span>
+                    {recordHeading(record.body)}
+                    <small>
+                      记录 · {localDay(new Date(record.createdAt), timezone)}
+                      {record.links.length > 0 &&
+                        " · " +
+                          record.links
+                            .map(
+                              ({ itemId }) =>
+                                workspace.snapshot().items.get(itemId)?.title,
+                            )
+                            .filter(Boolean)
+                            .join(" / ")}
+                      {" · " + record.excerpt}
+                    </small>
+                  </span>
+                  <ChevronRight />
+                </button>
+              </div>
+            );
+          })}
+          {search.tail}
         </div>
         {search.loading && (
           <p className="muted" role="status">
@@ -292,7 +292,7 @@ export function SearchPanel({
             搜索未完成。重试
           </button>
         )}
-        {search.data && !rows.length && !records.length && (
+        {search.data && !matches.length && (
           <p className="muted">
             没有找到相关内容。
             {query && (
@@ -301,30 +301,6 @@ export function SearchPanel({
               </button>
             )}
           </p>
-        )}
-        {!!search.data && (offset > 0 || offset + 50 < total) && (
-          <div className="pagination">
-            <button
-              className="button quiet"
-              disabled={!offset}
-              onClick={() => {
-                setIndex(0);
-                setOffset(offset - 50);
-              }}
-            >
-              上一页
-            </button>
-            <button
-              className="button quiet"
-              disabled={offset + 50 >= total}
-              onClick={() => {
-                setIndex(0);
-                setOffset(offset + 50);
-              }}
-            >
-              下一页
-            </button>
-          </div>
         )}
       </div>
     </Modal>
@@ -380,9 +356,7 @@ export function ParentPicker({
           </button>
         ))}
         {filtered.length > limit && (
-          <button className="button quiet" onClick={() => setLimit(limit + 50)}>
-            显示更多
-          </button>
+          <ContinueReading key={limit} more={() => setLimit(limit + 50)} />
         )}
       </div>
     </Modal>

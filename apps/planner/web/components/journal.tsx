@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Archive,
   ArchiveRestore,
@@ -13,7 +13,8 @@ import type {
   JournalScope as Scope,
   PlannerRecord,
 } from "../../shared/records.ts";
-import { request } from "../api.ts";
+import { useStream } from "../stream.tsx";
+import { useNearby } from "../nearby.ts";
 import { useResource } from "../resource.ts";
 import { useWorkspace, workspace } from "../workspace.ts";
 import { BranchFilter, choicePath } from "./branch-filter.tsx";
@@ -30,67 +31,7 @@ import {
 
 const pageSize = 25;
 type JournalPage = RecordPage & { linkPaths: Record<string, string> };
-type JournalPages = Omit<JournalPage, "total"> & {
-  revision: number;
-  count: number;
-};
 type Filters = { q: string; from: string; to: string; item: string };
-
-function useJournalPages(path: string, revision: number) {
-  const [count, setCount] = useState(1);
-  const [result, setResult] = useState<JournalPages>();
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const [attempt, retry] = useState(0);
-  const committed = useRef<JournalPages>(undefined);
-  useEffect(() => {
-    const controller = new AbortController();
-    const previous = committed.current;
-    const data: JournalPages =
-      previous?.revision === revision
-        ? {
-            ...previous,
-            rows: [...previous.rows],
-            linkPaths: { ...previous.linkPaths },
-          }
-        : { revision, count: 0, rows: [], linkPaths: {}, nextOffset: 0 };
-    setLoading(true);
-    setError(false);
-    async function load() {
-      try {
-        while (data.count < count && data.nextOffset !== null) {
-          const page = await request<JournalPage>(
-            path + "&offset=" + data.nextOffset,
-            {
-              signal: controller.signal,
-            },
-          );
-          data.count++;
-          data.rows.push(...page.rows);
-          Object.assign(data.linkPaths, page.linkPaths);
-          data.nextOffset = page.nextOffset;
-        }
-        if (!controller.signal.aborted) {
-          committed.current = data;
-          setResult(data);
-        }
-      } catch {
-        if (!controller.signal.aborted) setError(true);
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    }
-    void load();
-    return () => controller.abort();
-  }, [path, revision, count, attempt]);
-  return {
-    result,
-    loading,
-    error,
-    more: () => setCount((value) => Math.max(value, (result?.count ?? 0) + 1)),
-    retry: () => retry((value) => value + 1),
-  };
-}
 
 const timeLabel = (at: string, timeZone: string) =>
   new Intl.DateTimeFormat("zh-CN", {
@@ -116,13 +57,14 @@ function JournalEntry({
   openItem: (id: string) => void;
 }) {
   const state = useWorkspace();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(true);
+  const { seen, ref } = useNearby();
   const [editing, setEditing] = useState(false);
   const resource = useResource<PlannerRecord>(
-    preview.truncated && (expanded || editing)
+    preview.truncated && ((expanded && seen) || editing)
       ? "/records/" + preview.id
       : null,
-    state.revision,
+    preview.revision,
   );
   const record = resource.data
     ? localEdit(resource.data, state.pending)
@@ -133,7 +75,11 @@ function JournalEntry({
   const title = recordHeading(record.body);
   const archiveLabel = record.archived ? "解除封存" : "封存记录";
   return (
-    <article className="journal-entry" data-record-id={record.id}>
+    <article
+      ref={preview.truncated ? ref : undefined}
+      className="journal-entry"
+      data-record-id={record.id}
+    >
       <header className="journal-entry-header">
         <div className="record-meta">
           <time dateTime={record.createdAt}>
@@ -148,6 +94,17 @@ function JournalEntry({
         </div>
         {!editing && (
           <div className="journal-entry-actions">
+            {canExpand && ready && expanded && (
+              <button
+                type="button"
+                className="icon-button"
+                title="收起正文"
+                aria-label={"收起正文 " + title}
+                onClick={() => setExpanded(false)}
+              >
+                <ChevronDown style={{ rotate: "180deg" }} />
+              </button>
+            )}
             <button
               type="button"
               className="icon-button"
@@ -206,9 +163,11 @@ function JournalEntry({
               无法读取全文，重试
             </button>
           ) : !ready && (expanded || editing) ? (
-            <span role="status" className="muted">
-              正在读取全文…
-            </span>
+            resource.loading && (
+              <span role="status" className="muted">
+                正在读取全文…
+              </span>
+            )
           ) : (
             canExpand && (
               <button
@@ -272,26 +231,13 @@ function JournalStream({
   openItem: (id: string) => void;
 }) {
   const state = useWorkspace();
-  const { result, loading, error, more, retry } = useJournalPages(
-    path,
-    state.revision,
-  );
-  const loadButton = useRef<HTMLButtonElement>(null);
-  const hasMore = result?.nextOffset != null;
-  useEffect(() => {
-    if (!hasMore || loading || error) return;
-    function onScroll() {
-      const button = loadButton.current;
-      if (
-        button?.getClientRects().length &&
-        button.getBoundingClientRect().top < window.innerHeight + 260
-      )
-        more();
-    }
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [hasMore, loading, error, more]);
-
+  const {
+    data: result,
+    loading,
+    error,
+    retry,
+    tail,
+  } = useStream<JournalPage>(path, state.revision, pageSize);
   const linkPaths = result?.linkPaths ?? {};
   const rows = new Map(result?.rows.map((row) => [row.id, row]));
   const term = criteria.q.trim().toLowerCase().normalize("NFC");
@@ -368,19 +314,9 @@ function JournalStream({
           正在读取记录…
         </p>
       ) : (
-        !days.size && <Empty>这里暂时没有记录。</Empty>
+        result && !days.size && <Empty>这里暂时没有记录。</Empty>
       )}
-      {hasMore && (
-        <button
-          ref={loadButton}
-          type="button"
-          className="button quiet journal-load"
-          onClick={more}
-          disabled={loading || error}
-        >
-          加载更多记录
-        </button>
-      )}
+      {tail}
     </div>
   );
 }

@@ -1022,11 +1022,10 @@ test("A16 — trash is loaded on entry and pages whole deletion batches", async 
   await expect(page.locator("[data-row]")).toHaveCount(50);
   await expect(row(page, "删除分支")).toBeVisible();
   await expect(row(page, "删除分支子项")).toHaveCount(0);
-  await expect(page.getByText("1–50 / 51")).toBeVisible();
-  await activate(page.getByRole("button", { name: "下一页" }));
-  await expect(page.locator("[data-row]")).toHaveCount(1);
-  await expect(row(page, "删除分支")).toHaveCount(0);
-  await expect(page.getByText("51–51 / 51")).toBeVisible();
+  await page.locator("[data-row]").last().scrollIntoViewIfNeeded();
+  await expect(page.locator("[data-row]")).toHaveCount(51);
+  await expect(row(page, "删除分支")).toBeAttached();
+  await expect(page.getByRole("button", { name: "下一页" })).toHaveCount(0);
   expect(trashRequests).toEqual(["0", "50"]);
 });
 
@@ -1236,7 +1235,9 @@ test.describe("large fixture", () => {
       .getByRole("searchbox", { name: "关键词" })
       .fill("末尾核验 50% +");
     await expect(entries.nth(1)).toContainText("基准记录 10");
-    await activate(entries.first().getByRole("button", { name: "展开全文" }));
+    await expect(
+      entries.first().getByRole("button", { name: "收起正文", exact: true }),
+    ).toBeAttached();
     await expect(entries.first().locator(".journal-body")).toContainText(
       "末尾核验 50% +",
     );
@@ -1725,6 +1726,8 @@ test("journal — capture, expand and edit a backdated Markdown entry in place",
   await expect(
     page.getByRole("button", { name: "11月30日", exact: true }),
   ).toBeVisible();
+  await expect(entry.getByText("原始记录尾部", { exact: true })).toBeVisible();
+  await activate(entry.getByRole("button", { name: "收起正文", exact: true }));
   await expect(entry.getByText("原始记录尾部", { exact: true })).toHaveCount(0);
   await activate(entry.getByRole("button", { name: "展开全文" }));
   await expect(entry.getByText("原始记录尾部", { exact: true })).toBeVisible();
@@ -3034,7 +3037,7 @@ test("shared review groups a pending project across devices and keeps a later ba
   expect(item.item.parentId).toBe(project.actions[0].id);
 });
 
-test("Tree shows direct records on demand including archived sources", async ({
+test("Tree opens direct records independently including archived sources", async ({
   page,
   host,
   isMobile,
@@ -3071,10 +3074,14 @@ test("Tree shows direct records on demand including archived sources", async ({
   await nav(page, "全部事项").click();
   const toggle = page.getByRole("button", { name: "精读项目 的关联记录 1 条" });
   await expect(toggle).toBeVisible();
-  expect(requests).toHaveLength(0);
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect.poll(() => requests.length).toBeGreaterThan(0);
   if (isMobile) await toggle.tap();
   else await toggle.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
   const list = page.getByRole("group", { name: "精读项目 的关联记录" });
+  await expect(list).toContainText("保留这条原文");
   await expect(list).toContainText("已封存");
   await expect(list).toContainText("来源");
   await expect(list).not.toContainText("方法讨论");
@@ -3083,4 +3090,85 @@ test("Tree shows direct records on demand including archived sources", async ({
   await expect(
     page.getByRole("complementary", { name: "记录详情" }),
   ).toContainText("保留这条原文");
+});
+
+test("Tree keeps multiple record lists open and lets a reader rearrange just one", async ({
+  page,
+  host,
+  isMobile,
+}, info) => {
+  const db = openDatabase(join(host.dataDir, "planner.sqlite"));
+  const { create, send } = scenario(db);
+  const first = create("精读记录"),
+    second = create("另一分支");
+  for (const id of [first, second])
+    for (const body of ["片段一", "片段二"])
+      send({
+        kind: "recordCreate",
+        id: randomUUID(),
+        body: body + "\n可直接阅读的正文",
+        links: [{ itemId: id, role: "related" }],
+      });
+  db.close();
+  await ready(page, host.origin);
+  await nav(page, "全部事项").click();
+  const group = page.getByRole("group", { name: "精读记录 的关联记录" });
+  const other = page.getByRole("group", { name: "另一分支 的关联记录" });
+  const titles = group.locator(".linked-body");
+  await expect(titles).toHaveCount(2);
+  await expect(other.locator(".linked-body")).toHaveCount(2);
+  const before = await titles.allTextContents(),
+    untouched = await other.locator(".linked-body").allTextContents();
+  const handle = group.locator("[data-sort-handle]").first();
+  if (isMobile) {
+    await handle.tap();
+    await group.getByRole("button", { name: "下移" }).tap();
+  } else {
+    const target = group.locator(".linked-row").last();
+    const box = (await target.boundingBox())!;
+    await handle.dragTo(target, {
+      targetPosition: { x: 32, y: box.height - 5 },
+    });
+  }
+  await expect(
+    group.getByRole("button", { name: "恢复时间顺序" }),
+  ).toBeVisible();
+  await expect(titles).toHaveText([before[1], before[0]]);
+  await expect(other.locator(".linked-body")).toHaveText(untouched);
+  await page.reload();
+  await expect(titles).toHaveText([before[1], before[0]]);
+  await page.screenshot({ path: info.outputPath("reading.png") });
+  await group.getByRole("button", { name: "恢复时间顺序" }).click();
+  await expect(titles).toHaveText(before);
+});
+
+test("Scroll through linked Markdown without losing earlier records", async ({
+  host,
+  page,
+}) => {
+  const { db, create, send } = scenario(
+    openDatabase(join(host.dataDir, "planner.sqlite")),
+  );
+  const itemId = create("连续阅读");
+  for (let n = 0; n < 11; n++)
+    send({
+      kind: "recordCreate",
+      id: randomUUID(),
+      body: "**实验 " + n + "**\n\n" + "正文段落".repeat(8) + "\n\n无需翻页",
+      links: [{ itemId, role: "related" }],
+    });
+  db.close();
+  await ready(page, host.origin);
+  await nav(page, "全部事项").click();
+  const list = page.getByRole("group", { name: "连续阅读 的关联记录" });
+  const entries = list.locator(".linked-body");
+  await expect(entries.nth(7)).toBeAttached();
+  const first = await entries.first().innerText();
+  await entries.nth(7).scrollIntoViewIfNeeded();
+  await expect(entries).toHaveCount(11);
+  await expect(entries.first()).toHaveText(first);
+  await expect(entries.last().locator("strong")).toHaveCount(1);
+  await expect(
+    list.getByRole("button", { name: /下一页|加载更多/ }),
+  ).toHaveCount(0);
 });

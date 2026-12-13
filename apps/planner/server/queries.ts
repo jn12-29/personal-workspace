@@ -458,12 +458,18 @@ export function review(
         : rows.slice(offset, offset + limit),
     total: rows.length,
     nextOffset:
-      !filter.full && filter.limit !== undefined && offset + limit < rows.length
+      !filter.full &&
+      filter.limit !== undefined &&
+      offset + limit < Math.max(rows.length, stale.length, pending.length)
         ? offset + limit
         : records.nextOffset,
+    staleTotal: stale.length,
+    pendingTotal: pending.length,
     stale:
-      filter.full || filter.limit === undefined ? stale : stale.slice(0, limit),
-    pending: filter.full ? pending : pending.slice(0, limit),
+      filter.full || filter.limit === undefined
+        ? stale
+        : stale.slice(offset, offset + limit),
+    pending: filter.full ? pending : pending.slice(offset, offset + limit),
     inbox,
     from: start,
     to: end,

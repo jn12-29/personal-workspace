@@ -35,7 +35,9 @@ test("Navigate, edit, link and restore work across apps", async ({
     await page.locator(".ws-tabs").getByText("实验设计").click();
     await expect(page.locator(".cm-content")).toContainText("实验草稿");
     await button("保存笔记").click();
-    await expect(page.locator(".markdown")).toContainText("实验草稿");
+    await expect(page.locator(".markdown:not(.linked-body)")).toContainText(
+      "实验草稿",
+    );
     await button("项目关联").click();
     await page.getByLabel("规划事项").selectOption(s.pid);
     await button("建立关联").click();
@@ -58,7 +60,9 @@ test("Navigate, edit, link and restore work across apps", async ({
     } else await expect(button("左右分屏")).toHaveCount(0);
     if (!mobile) await page.locator(".ws-tabs").getByText("研究计划").click();
     await page.reload();
-    await expect(page.locator(".markdown")).toContainText("实验草稿");
+    await expect(page.locator(".markdown:not(.linked-body)")).toContainText(
+      "实验草稿",
+    );
     await expect(page.locator(".pane:visible")).toHaveCount(mobile ? 1 : 2);
     await page.screenshot({ path: info.outputPath("notes.png") });
     await button("项目关联").click();
@@ -162,6 +166,9 @@ test("Planner sidebar opens a linked record without losing its branch", async ({
     const toggle = side.getByRole("button", {
       name: "研究计划 的关联记录 1 条",
     });
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
     if (info.project.name === "mobile") await toggle.tap();
     else await toggle.press("Enter");
     const linked = side.getByRole("button", { name: /文献讨论要点/ });
@@ -272,6 +279,34 @@ test("Cancel a resize or clear a search without losing the current view", async 
       ),
     ).toBe(true);
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  } finally {
+    await page.context().close();
+    await s.stop();
+  }
+});
+
+test("Reorder tabs without navigating or closing them", async ({
+  page,
+}, info) => {
+  const s = await services();
+  try {
+    await page.goto(s.origin);
+    await page.getByRole("button", { name: "工作区设置", exact: true }).click();
+    const labels = page.locator(".ws-tab span");
+    await expect(labels).toHaveText(["首页", "工作区设置"]);
+    const first = page.locator(".ws-tab").first().locator("button").first();
+    if (info.project.name === "mobile") await first.press("Alt+ArrowRight");
+    else {
+      const target = page.locator(".ws-tab").last();
+      const box = (await target.boundingBox())!;
+      await first.dragTo(target, {
+        targetPosition: { x: box.width - 8, y: 12 },
+      });
+    }
+    await expect(labels).toHaveText(["工作区设置", "首页"]);
+    await expect(page).toHaveURL(/#settings/);
+    await page.reload();
+    await expect(labels).toHaveText(["工作区设置", "首页"]);
   } finally {
     await page.context().close();
     await s.stop();

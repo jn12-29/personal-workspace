@@ -604,10 +604,6 @@ button:disabled {
   margin-left: 12px;
   padding-inline: 4px;
 }
-.projects .tree-record-list .pagination {
-  flex-wrap: wrap;
-}
-
 .divider {
   position: relative;
   z-index: 1;

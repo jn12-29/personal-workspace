@@ -1,5 +1,8 @@
+import { MoveActions } from "../../../packages/ui/move-actions.tsx";
+import { useSort, rearrange } from "../../../packages/ui/sort.ts";
 import { useState, useRef, useEffect } from "react";
 import {
+  GripVertical,
   Link2,
   Folder,
   ChevronRight,
@@ -37,21 +40,46 @@ export function ProjectTree({
 }) {
   const { items, links, notes, open, manage } = data;
   const groups = childrenByParent(items);
-  const records = useTreeRecords((record, focus) =>
-    open(plan({ view: "tree", focus, record })),
+  const records = useTreeRecords(
+    (record, focus) => open(plan({ view: "tree", focus, record })),
+    true,
   );
+  const sort = useSort((move) => {
+    setMoving("");
+    const item = items.get(move.id),
+      target = items.get(move.target);
+    if (!item || !target || item.parentId !== target.parentId) return;
+    const siblings = (groups.get(item.parentId) ?? []).filter(active);
+    const next = rearrange(siblings, move, (i) => i.id);
+    if (next === siblings) return;
+    void workspace.enqueue({
+      kind: "move",
+      id: item.id,
+      parentId: item.parentId,
+      order: "tree",
+      beforeId: next[next.indexOf(item) + 1]?.id ?? null,
+    });
+  });
+  const [moving, setMoving] = useState("");
   const [fold, setFold] = useState<string[]>([]);
   function tree(parent: string | null, depth: number): React.ReactNode {
-    return groups.get(parent)?.map((item) => {
+    const siblings = groups.get(parent) ?? [];
+    const ids = siblings.filter(active).map((item) => item.id);
+    return siblings.map((item) => {
       const id = item.id,
         edges = links.filter((l) => l.project === id),
         children = groups.get(id) ?? [];
       if (!active(item) && !edges.length && !children.length) return null;
+      const movable = active(item) && ids.length > 1;
       const expanded = !fold.includes(id),
         canExpand = children.length > 0 || (linkedOnly && edges.length > 0);
       return (
         <div key={id}>
-          <div className="project-row" style={{ paddingLeft: depth * 13 }}>
+          <div
+            {...(movable ? sort.row(id, parent ?? "") : {})}
+            className="project-row"
+            style={{ paddingLeft: Math.min(depth, 4) * 10 }}
+          >
             <button
               disabled={!canExpand}
               aria-label={
@@ -81,7 +109,21 @@ export function ProjectTree({
                 <Link2 />
               </button>
             )}
+            {movable && (
+              <button
+                {...sort.handle(ids, id)}
+                title="拖动调整同级顺序"
+                aria-label={"调整事项顺序 " + item.title}
+                aria-expanded={moving === id}
+                onClick={() => setMoving(moving === id ? "" : id)}
+              >
+                <GripVertical />
+              </button>
+            )}
           </div>
+          {movable && moving === id && (
+            <MoveActions ids={ids} id={id} move={sort.move} />
+          )}
           {!linkedOnly && records.list(item)}
           {expanded && (
             <>

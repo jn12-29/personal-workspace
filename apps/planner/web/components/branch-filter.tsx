@@ -1,3 +1,4 @@
+import { ContinueReading } from "../stream.tsx";
 import { useId, useState, type ReactNode } from "react";
 import type { Item } from "../../shared/model.ts";
 
@@ -55,6 +56,12 @@ export function BranchFilter({
             row.id.includes(term),
         )
     : [];
+  const unique = new Set<string>(),
+    duplicates = new Set<string>();
+  for (const { path } of matches) {
+    if (unique.has(path)) duplicates.add(path);
+    unique.add(path);
+  }
   const selected = items.get(value);
   function pick(itemId: string) {
     change(itemId);
@@ -109,19 +116,11 @@ export function BranchFilter({
               onClick={() => pick(id)}
             >
               {path}
-              {matches.some((row) => row.id !== id && row.path === path) && (
-                <small> · {id.slice(0, 8)}</small>
-              )}
+              {duplicates.has(path) && <small> · {id.slice(0, 8)}</small>}
             </button>
           ))}
           {matches.length > limit && (
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setLimit(limit + 12)}
-            >
-              更多事项
-            </button>
+            <ContinueReading key={limit} more={() => setLimit(limit + 12)} />
           )}
           {!matches.length && <span className="muted">没有匹配的事项</span>}
         </div>

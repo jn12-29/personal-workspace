@@ -1,22 +1,18 @@
-import React, { useEffect, useRef, useState } from "react";
-import {
-  getDocument,
-  GlobalWorkerOptions,
-  type PDFDocumentProxy,
-  type RenderTask,
-} from "pdfjs-dist";
+import { useEffect, useRef, useState } from "react";
+import { getDocument, GlobalWorkerOptions, AnnotationMode } from "pdfjs-dist";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import "pdfjs-dist/web/pdf_viewer.css";
 GlobalWorkerOptions.workerSrc = worker;
+
 export default function PdfReader() {
   const id = location.pathname.split("/").at(-1)!;
-  const [doc, setDoc] = useState<PDFDocumentProxy>(),
-    [page, setPage] = useState(1),
-    [text, setText] = useState(""),
-    [error, setError] = useState(""),
-    [ready, setReady] = useState(false);
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const region = useRef<HTMLDivElement>(null);
+  const [status, show] = useState("正在打开…"),
+    [error, fail] = useState(false),
+    [attempt, retry] = useState(0);
   useEffect(() => {
-    let active = true;
+    const container = region.current!;
+    const controller = new AbortController();
     const task = getDocument({
       url: "/a/" + id,
       cMapUrl: "/pdfjs/cmaps/",
@@ -24,87 +20,75 @@ export default function PdfReader() {
       wasmUrl: "/pdfjs/wasm/",
       iccUrl: "/pdfjs/iccs/",
     });
-    task.promise
-      .then((d) => {
-        if (active) setDoc(d);
+    let dispose: (() => void) | undefined;
+    fail(false);
+    Promise.all([task.promise, import("pdfjs-dist/web/pdf_viewer.mjs")])
+      .then(([doc, { PDFViewer, EventBus }]) => {
+        if (controller.signal.aborted) return;
+        const eventBus = new EventBus();
+        const options = {
+          container,
+          eventBus,
+          annotationMode: AnnotationMode.DISABLE,
+          enableAutoLinking: false,
+          abortSignal: controller.signal,
+        };
+        const viewer = new PDFViewer(options);
+        const fit = () => {
+          viewer.currentScaleValue = "page-width";
+        };
+        const resize = new ResizeObserver(fit);
+        eventBus.on("pagesinit", () => {
+          fit();
+          resize.observe(container);
+          show("1 / " + doc.numPages);
+        });
+        eventBus.on("pagechanging", ({ pageNumber }: { pageNumber: number }) =>
+          show(pageNumber + " / " + doc.numPages),
+        );
+        eventBus.on("pagerendered", ({ error }: { error?: Error }) => {
+          if (error) fail(true);
+        });
+        viewer.setDocument(doc);
+        dispose = () => {
+          resize.disconnect();
+          viewer.setDocument(null);
+        };
+        return viewer.pagesPromise;
       })
       .catch(() => {
-        if (active) setError("无法打开此 PDF 文件");
+        if (!controller.signal.aborted) fail(true);
       });
     return () => {
-      active = false;
+      controller.abort();
+      dispose?.();
       void task.destroy();
     };
-  }, [id]);
-  useEffect(() => {
-    if (!doc || !canvas.current) return;
-    let active = true,
-      render: RenderTask | undefined;
-    const target = canvas.current;
-    setReady(false);
-    setText("");
-    (async () => {
-      const pdfPage = await doc.getPage(page);
-      if (!active) return;
-      const width = target.parentElement!.clientWidth;
-      const scale =
-        (Math.min(2, devicePixelRatio) * width) /
-        pdfPage.getViewport({ scale: 1 }).width;
-      const viewport = pdfPage.getViewport({ scale });
-      target.width = Math.ceil(viewport.width);
-      target.height = Math.ceil(viewport.height);
-      render = pdfPage.render({ canvas: target, viewport });
-      await render.promise;
-      if (active) setReady(true);
-      const content = await pdfPage.getTextContent();
-      if (active)
-        setText(
-          content.items.flatMap((i) => ("str" in i ? [i.str] : [])).join(" "),
-        );
-    })().catch(() => {
-      if (active) setError("此页渲染失败");
-    });
-    return () => {
-      active = false;
-      render?.cancel();
-    };
-  }, [doc, page]);
+  }, [id, attempt]);
   return (
-    <main className="reader pdf-reader">
+    <main className="pdf-reader">
       <header>
         <a href="/">知识库</a>
+        <span role="status">{status}</span>
         <a href={"/a/" + id + "?download=1"} download>
           下载原文件
         </a>
       </header>
-      <h1>PDF 阅读</h1>
-      {error && <p role="alert">{error}</p>}
-      <div className="actions">
-        <button disabled={page === 1} onClick={() => setPage(page - 1)}>
-          上一页
-        </button>
-        <span role="status">
-          {doc ? "第 " + page + " / " + doc.numPages + " 页" : "正在打开"}
-        </span>
-        <button
-          disabled={!doc || page >= doc.numPages}
-          onClick={() => setPage(page + 1)}
-        >
-          下一页
-        </button>
-      </div>
-      <div>
-        <canvas
-          ref={canvas}
-          aria-label={ready ? "已渲染第 " + page + " 页" : "正在渲染页面"}
-        />
-      </div>
-      {text && (
-        <details>
-          <summary>本页文本</summary>
-          <p>{text}</p>
-        </details>
+      {error && (
+        <p role="alert">
+          PDF 加载失败 <button onClick={() => retry((n) => n + 1)}>重试</button>
+        </p>
       )}
+      <div className="pdf-frame">
+        <div
+          ref={region}
+          className="pdf-scroll"
+          tabIndex={0}
+          aria-label="连续阅读 PDF"
+        >
+          <div className="pdfViewer" />
+        </div>
+      </div>
     </main>
   );
 }

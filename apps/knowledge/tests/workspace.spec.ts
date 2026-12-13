@@ -195,9 +195,11 @@ test("Organize a clone, publish an explicit topic and download its selected atta
   expect(response.headers()["content-type"]).toContain("application/pdf");
   expect(await response.text()).toContain("Reading");
   await reader.goto(s.reader + asset);
-  await expect(reader.getByLabel("已渲染第 1 页")).toBeVisible();
-  await reader.getByText("本页文本").click();
+  await expect(reader.locator(".pdfViewer canvas").first()).toBeVisible();
   await expect(reader.getByText("Reading", { exact: true })).toBeVisible();
+  await expect(reader.getByRole("button", { name: "下一页" })).toHaveCount(0);
+  await reader.locator(".pdfViewer .page").nth(1).scrollIntoViewIfNeeded();
+  await expect(reader.getByText("Flowing", { exact: true })).toBeVisible();
   await reader.goto(s.reader);
   await reader.getByLabel("搜索公开知识").fill("正式文字");
   await expect(reader.getByRole("link", { name: "知识条目" })).toBeVisible();

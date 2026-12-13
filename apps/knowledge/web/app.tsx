@@ -1,3 +1,4 @@
+import { useSort, rearrange } from "../../../packages/ui/sort.ts";
 import { uuid } from "../../../packages/ui/uuid.ts";
 import { useMemo, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -107,6 +108,10 @@ export function App({ host }: { host?: Host }) {
     [creating, setCreating] = useState(false),
     [undo, setUndo] = useState(""),
     [history, setHistory] = useState<HistoryRow[]>();
+  const tabSort = useSort(
+    (move) => setTabs((list) => rearrange(list, move, (key) => key)),
+    true,
+  );
   const createRequest = useRef(0);
   const report = useCallback((text: string, error = true) => {
     if (text) setUndo("");
@@ -509,8 +514,15 @@ export function App({ host }: { host?: Host }) {
                 <div
                   className={!settings && key === id ? "tab current" : "tab"}
                   key={key}
+                  {...tabSort.row(key)}
                 >
-                  <button onClick={() => activate(key)}>
+                  <button
+                    {...(tabs.length > 1 ? tabSort.handle(tabs, key) : {})}
+                    title={
+                      tabs.length > 1 ? "拖动排序，Alt + ← → 移动" : undefined
+                    }
+                    onClick={() => activate(key)}
+                  >
                     <FileText />
                     {w?.notes.find((n) => n.id === key)?.title ?? "笔记"}
                   </button>

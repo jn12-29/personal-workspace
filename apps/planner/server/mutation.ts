@@ -299,6 +299,12 @@ export class Mutation {
     const removed: string[] = [];
     const parents = new Set<string>();
     const linked = new Set<string>();
+    if (this.settingsChange) {
+      const before = this.settingsChange.before.recordOrders ?? {};
+      const after = this.settingsChange.after.recordOrders ?? {};
+      for (const id of new Set([...Object.keys(before), ...Object.keys(after)]))
+        if (before[id]?.join() !== after[id]?.join()) linked.add(id);
+    }
     for (const { before, after } of this.recordChanges.values()) {
       for (const record of [before, after])
         if (record && !record.deletedAt)

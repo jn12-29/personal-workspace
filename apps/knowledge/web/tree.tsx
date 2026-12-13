@@ -42,7 +42,15 @@ export function Tree({
             className={
               "tree-row " +
               (active === n.id ? "selected " : "") +
-              (over === key ? "drop" : "")
+              (over === key + "inside" ? "drop" : "")
+            }
+            data-sort-axis="y"
+            data-insert={
+              over === key + "before"
+                ? "before"
+                : over === key + "after"
+                  ? "after"
+                  : undefined
             }
             draggable
             onDragStart={(e) => {
@@ -56,7 +64,18 @@ export function Tree({
             onDragOver={(e) => {
               if (drag) {
                 e.preventDefault();
-                setOver(key);
+                const rect = e.currentTarget.getBoundingClientRect(),
+                  fraction = (e.clientY - rect.top) / rect.height;
+                setOver(
+                  drag.id === n.id
+                    ? ""
+                    : key +
+                        (fraction < 0.25
+                          ? "before"
+                          : fraction > 0.75
+                            ? "after"
+                            : "inside"),
+                );
               }
             }}
             onDrop={(e) => {
