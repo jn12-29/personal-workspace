@@ -11,6 +11,14 @@ test("Navigate, edit, link and restore work across apps", async ({
     page.getByRole("button", { name, exact: true });
   try {
     await page.goto(s.origin);
+    const origins = await (
+      await page.request.get(s.origin + "/origins")
+    ).json();
+    for (const url of [origins.planner, origins.knowledge]) {
+      expect((await page.request.get(url + "/api/agent/describe")).ok()).toBe(
+        true,
+      );
+    }
     await expect(page.locator(".task")).toContainText("研究计划");
     await page.screenshot({ path: info.outputPath("home.png") });
     await button("知识库").click();

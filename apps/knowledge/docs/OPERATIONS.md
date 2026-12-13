@@ -1,5 +1,7 @@
 # Knowledge 安装与运维
 
+与 Workspace 一起部署时，按[统一网络配置](../../../docs/OPERATIONS.md#统一网络配置)使用 `networkFile` 共享地址、端口和白名单。下文的 `server` 配置适用于独立部署。
+
 ## 文件与服务
 
 在根目录运行 `npm run build -w apps/knowledge` 和 `npm run pack:service -w apps/knowledge`，安装包位于 apps/knowledge/release。解压 knowledge-service-VERSION.tar.gz，在解压目录运行 `npm ci --omit=dev -w apps/knowledge` 后即可启动预构建的服务。CLI 可在其他设备上单独安装 knowledge-cli.tgz。开发构建使用完整的 npm ci。下文以 apps/knowledge 为工作目录。

@@ -27,7 +27,7 @@ npm run check:update
 
 ## 工作区配置
 
-Workspace 只监听 127.0.0.1。默认从 5173 和 5183 转发私有 API，不连接公开阅读端。使用生产包时，在解压目录运行 `npm ci --omit=dev -w apps/workspace` 和 `npm start -w apps/workspace`。服务入口是 `apps/workspace/server/main.ts`。源码构建使用完整仓库。
+Workspace 默认只监听回环地址，从 Planner 和 Knowledge 的回环入口转发私有 API，不连接公开阅读端。使用生产包时，在解压目录运行 `npm ci --omit=dev -w apps/workspace` 和 `npm start -w apps/workspace`。服务入口是 `apps/workspace/server/main.ts`。源码构建使用完整仓库。
 
 开发时先启动两个应用的开发实例，再构建工作区并运行：
 
@@ -35,7 +35,37 @@ Workspace 只监听 127.0.0.1。默认从 5173 和 5183 转发私有 API，不�
 WORKSPACE_PORT=5194 PLANNER_PORT=5174 KNOWLEDGE_PORT=5185 npm start -w apps/workspace
 ```
 
-公网域名必须由 Access 保护，授权范围应同时适用于两个私有应用。Tunnel 保留 Host，转发到 `http://127.0.0.1:5193`。给工作区进程设置 `WORKSPACE_ORIGIN`、`PLANNER_ORIGIN`、`KNOWLEDGE_ORIGIN`，分别填写三个私有入口的 HTTPS 来源。工作区校验 TCP 来源、Host 和写请求 Origin，转发时只传递内容、大小和范围请求头，向对应回环服务发送本机 Origin。CLI 配置继续指向各应用的独立入口。
+### 统一网络配置
+
+三个私有服务共用仓库外的网络文件。首次安装时，在根目录运行以下命令。输出文件不会覆盖现有配置。
+
+```sh
+export WORKSPACE_NETWORK="$HOME/Library/Application Support/Personal Workspace/network.yaml"
+mkdir -p "$(dirname "$WORKSPACE_NETWORK")"
+node scripts/init-network.mjs "$WORKSPACE_NETWORK" /absolute/network-input.yaml
+```
+
+省略输入文件时仅配置本机回环。需要 Tailnet 时，在输入文件中填入本机的 Tailscale IPv4 和获准设备的精确地址。若要从宿主机检查自己的 Tailnet 地址，也要把它加入白名单。下面的地址和域名仅为示例。
+
+```yaml
+loopbackAddress: 127.0.0.1
+bind: 100.64.0.1
+allowedIps: [100.64.0.1, 100.64.0.2]
+hostnames: []
+ports:
+  planner: 5173
+  knowledge: 5183
+  workspace: 5193
+origins:
+  planner: https://planner.example.com
+  knowledge: https://knowledge.example.com
+  workspace: https://workspace.example.com
+```
+
+- `loopbackAddress` 可指定本机已配置的 IPv4 回环地址。省略 `bind` 时只监听回环。配置 Tailnet 后同时监听两个地址，两个入口按接收连接的网卡地址分别校验客户端、Host 和写请求 Origin。
+- 已指定的端口保持不变。删去需要自动分配的端口项，初始化命令会在回环与 Tailnet 上从默认值向上查找空闲端口，并将结果保存到输出文件。重启直接使用已保存的值。端口冲突时修改配置，并同步 CLI、Tunnel 和访问链接。
+- 在 Planner 和 Knowledge 各自的 production.yaml 中以 `networkFile: /absolute/network.yaml` 替换整个 `server` 段，保留各自的存储及 Agent 配置。在 Workspace 的启动环境和检查命令中设置 `WORKSPACE_NETWORK` 指向同一文件。修改后重启三个私有服务。独立实例仍可单独配置 `server`，包括直接 TLS。
+- 没有公网入口时省略 `origins`。公网域名必须由 Access 保护，工作区授权范围应同时适用于两个私有应用。Tunnel 保留 Host 并转发到各自的回环端口。Workspace 只向对应回环服务传递内容、大小和范围请求头，并设置本机 Origin。CLI 继续使用各应用的独立入口。公开阅读端单独配置。
 
 ## 服务升级
 

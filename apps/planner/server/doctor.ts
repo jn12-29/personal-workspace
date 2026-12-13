@@ -12,6 +12,7 @@ export async function doctor(
     bind: string;
     port: number;
     loopback?: boolean;
+    loopbackAddress?: string;
     tls?: { certFile: string; keyFile: string };
   },
 ) {
@@ -37,7 +38,12 @@ export async function doctor(
   await Promise.all([
     report("listener", available(config.bind)),
     ...(config.loopback
-      ? [report("localListener", available(loopbackAddress))]
+      ? [
+          report(
+            "localListener",
+            available(config.loopbackAddress ?? loopbackAddress),
+          ),
+        ]
       : []),
     report("data", async () => {
       await access(config.dataDir, constants.R_OK | constants.W_OK);

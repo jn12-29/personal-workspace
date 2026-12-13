@@ -15,18 +15,18 @@ export async function services() {
   const pid = create("研究计划", { attention: "now" });
   create("阅读论文", { parentId: pid });
   db.close();
+  const networkFile = join(storage.directory, "network.yaml");
+  await writeFile(
+    networkFile,
+    JSON.stringify({ ports: { planner, knowledge, workspace: port } }),
+  );
   const paths = [];
   for (const p of [planner, knowledge]) {
     const path = join(storage.directory, p + ".yaml");
     await writeFile(
       path,
       JSON.stringify({
-        server: {
-          bind: "127.0.0.1",
-          port: p,
-          allowedIps: ["127.0.0.1"],
-          hostnames: [],
-        },
+        networkFile,
         storage:
           p === planner
             ? { dataDir: storage.dataDir, backupDir: storage.backupDir }
@@ -37,9 +37,7 @@ export async function services() {
   }
   const env = {
     ...process.env,
-    WORKSPACE_PORT: String(port),
-    PLANNER_PORT: String(planner),
-    KNOWLEDGE_PORT: String(knowledge),
+    WORKSPACE_NETWORK: networkFile,
     KNOWLEDGE_HOME: join(storage.directory, "knowledge"),
     KNOWLEDGE_PUBLIC_DIR: join(storage.directory, "published"),
     WORKSPACE_ORIGIN: "",

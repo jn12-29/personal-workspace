@@ -1,23 +1,20 @@
 import express from "express";
 import { request } from "node:http";
 import { fileURLToPath } from "node:url";
-import { enforceAccess } from "../../../packages/runtime/access.js";
-const env = process.env,
-  port = Number(env.WORKSPACE_PORT ?? 5193),
-  bind = "127.0.0.1";
-const proxyOrigin = env.WORKSPACE_ORIGIN
-  ? new URL(env.WORKSPACE_ORIGIN)
-  : undefined;
-const planner = Number(env.PLANNER_PORT ?? 5173),
-  knowledge = Number(env.KNOWLEDGE_PORT ?? 5183);
+import { privateAccess } from "../../../packages/runtime/access.js";
+import { network } from "./network.ts";
+const services = network();
+const { workspace } = services;
+const {
+  loopbackAddress: bind,
+  port,
+  loopbackProxyOrigin: proxyOrigin,
+} = workspace;
+const planner = services.planner.port,
+  knowledge = services.knowledge.port;
 const app = express();
 app.disable("x-powered-by");
-app.use(
-  enforceAccess(
-    { bind, port, allowedIps: [bind], hostnames: ["localhost"] },
-    { proxyOrigin },
-  ),
-);
+app.use(privateAccess(workspace));
 app.use((req, res, next) => {
   res.set({
     "Cache-Control": "no-store",
@@ -26,11 +23,14 @@ app.use((req, res, next) => {
   });
   if (req.path === "/origins") {
     const remote = req.headers.host === proxyOrigin?.host;
+    const host = req.socket.localAddress === bind ? bind : req.hostname;
+    const origin = (service: typeof services.planner) =>
+      remote
+        ? service.loopbackProxyOrigin?.origin
+        : "http://" + host + ":" + service.port;
     res.json({
-      planner: remote ? env.PLANNER_ORIGIN : "http://" + bind + ":" + planner,
-      knowledge: remote
-        ? env.KNOWLEDGE_ORIGIN
-        : "http://" + bind + ":" + knowledge,
+      planner: origin(services.planner),
+      knowledge: origin(services.knowledge),
     });
     return;
   }
@@ -52,6 +52,7 @@ app.use((req, res, next) => {
   const upstream = request(
     {
       hostname: bind,
+      localAddress: bind,
       port: target,
       path: isNote ? req.url.slice("/knowledge".length) : req.url,
       method: req.method,
@@ -73,12 +74,9 @@ app.use((req, res, next) => {
   );
   upstream.on("error", () => {
     if (!res.headersSent)
-      res
-        .status(502)
-        .json({
-          message:
-            "无法连接到" + (target === knowledge ? "知识库" : "规划服务"),
-        });
+      res.status(502).json({
+        message: "无法连接到" + (target === knowledge ? "知识库" : "规划服务"),
+      });
     else res.destroy();
   });
   res.on("close", () => upstream.destroy());
@@ -89,6 +87,7 @@ app.use(
     cacheControl: false,
   }),
 );
-app.listen(port, bind, () =>
-  console.log("Workspace http://" + bind + ":" + port),
-);
+for (const address of new Set([bind, workspace.bind]))
+  app.listen(port, address, () =>
+    console.log("Workspace http://" + address + ":" + port),
+  );

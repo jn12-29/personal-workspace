@@ -35,5 +35,5 @@ export const loadProduction = productionConfig({
   projectDir: join(projectDir, "../.."),
   appDataDir,
   devDataDir,
-  defaultPort: 5173,
+  service: "planner",
 });

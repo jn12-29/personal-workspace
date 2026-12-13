@@ -63,3 +63,29 @@ export function enforceAccess(
     next();
   };
 }
+
+export function privateAccess(settings, dev = false) {
+  const { loopbackAddress = "127.0.0.1", loopbackProxyOrigin, port } = settings;
+  const primary = enforceAccess(settings, {
+    tls: !!settings.tls,
+    dev,
+    proxyOrigin:
+      settings.bind === loopbackAddress ? loopbackProxyOrigin : undefined,
+  });
+  if (!settings.loopback) return primary;
+  const local = enforceAccess(
+    {
+      bind: loopbackAddress,
+      port,
+      allowedIps: ["127.0.0.1", loopbackAddress],
+      hostnames: ["localhost"],
+    },
+    { proxyOrigin: loopbackProxyOrigin },
+  );
+  return (req, res, next) =>
+    (req.socket.localAddress === loopbackAddress ? local : primary)(
+      req,
+      res,
+      next,
+    );
+}

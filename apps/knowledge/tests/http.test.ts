@@ -1,3 +1,4 @@
+import pkg from "../package.json" with { type: "json" };
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -18,7 +19,7 @@ test("Independent HTTP processes and CLI support authentication discovery, uploa
       ).stdout.trim();
     }
     await cli("config", "--server", s.origin);
-    assert.equal(JSON.parse(await cli("doctor")).serverVersion, "1.0.0");
+    assert.equal(JSON.parse(await cli("doctor")).serverVersion, pkg.version);
     assert.ok(JSON.parse(await cli("describe")).operation);
     await cli("agent", "init", join(s.dir, "agent"));
     assert.match(

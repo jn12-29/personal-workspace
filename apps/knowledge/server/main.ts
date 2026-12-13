@@ -11,7 +11,7 @@ import {
   publicFile,
   publicOrigin,
 } from "./config.ts";
-import { enforceAccess } from "../../../packages/runtime/access.js";
+import { privateAccess } from "../../../packages/runtime/access.js";
 import { lockData } from "../../../packages/runtime/lock.ts";
 import { openStore, indexNote, allNotes, transaction } from "./storage.ts";
 import { snapshot, restore } from "./maintenance.ts";
@@ -40,26 +40,7 @@ else if (task === "restore") {
     const app = express();
     app.disable("x-powered-by");
     app.disable("trust proxy");
-    const net = enforceAccess(c, {
-      tls: !!c.tls,
-      proxyOrigin: c.bind === "127.0.0.1" ? c.loopbackProxyOrigin : undefined,
-    });
-    const local = enforceAccess(
-      {
-        bind: "127.0.0.1",
-        port: c.port,
-        allowedIps: ["127.0.0.1"],
-        hostnames: ["localhost"],
-      },
-      { proxyOrigin: c.loopbackProxyOrigin },
-    );
-    app.use((req, res, next) =>
-      (c.loopback && req.socket.localAddress === "127.0.0.1" ? local : net)(
-        req,
-        res,
-        next,
-      ),
-    );
+    app.use(privateAccess(c));
     app.use((_req, res, next) => {
       res.set(
         "Content-Security-Policy",
@@ -91,7 +72,7 @@ else if (task === "restore") {
       console.log("Personal Knowledge listening on " + c.bind + ":" + c.port),
     );
     const loop = c.loopback
-      ? createServer(app).listen(c.port, "127.0.0.1")
+      ? createServer(app).listen(c.port, c.loopbackAddress)
       : undefined;
     async function stop() {
       await Promise.all(

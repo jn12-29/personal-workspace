@@ -10,24 +10,139 @@ const tailscaleAddresses = new BlockList();
 tailscaleAddresses.addSubnet("100.64.0.0", 10, "ipv4");
 tailscaleAddresses.addSubnet("fd7a:115c:a1e0::", 48, "ipv6");
 
+function tailscaleIp(value, field) {
+  const ip = normalizeIp(value);
+  if (!ip || !tailscaleAddresses.check(ip, isIP(ip) === 4 ? "ipv4" : "ipv6")) {
+    throw new Error(`${field} must be a single Tailscale IP address`);
+  }
+  return ip;
+}
+
+export function serverSettings(server) {
+  const loopbackAddress = server?.loopbackAddress ?? "127.0.0.1";
+  if (isIP(loopbackAddress) !== 4 || !loopbackAddress.startsWith("127."))
+    throw Error("Expected an IPv4 loopback address");
+  const local = server?.bind === loopbackAddress;
+  const bind = local
+    ? loopbackAddress
+    : tailscaleIp(server?.bind, "server.bind");
+  if (isIP(bind) !== 4)
+    throw new Error("server.bind must be the host Tailscale IPv4 address");
+  const {
+    port,
+    allowedIps,
+    hostnames = [],
+    loopback = false,
+    loopbackProxyOrigin,
+  } = server;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error("server.port must be an integer from 1 to 65535");
+  }
+  if (!Array.isArray(allowedIps) || allowedIps.length === 0) {
+    throw new Error("server.allowedIps must contain at least one client IP");
+  }
+  if (
+    local &&
+    allowedIps.some(
+      (ip) => ![loopbackAddress, "127.0.0.1"].includes(normalizeIp(ip)),
+    )
+  )
+    throw new Error("A loopback instance only authorizes local clients");
+  if (typeof loopback !== "boolean")
+    throw new Error("server.loopback must be a boolean");
+  const proxyOrigin =
+    typeof loopbackProxyOrigin === "string"
+      ? URL.parse(loopbackProxyOrigin)
+      : null;
+  if (loopbackProxyOrigin !== undefined) {
+    if (!local && !loopback)
+      throw new Error(
+        "server.loopbackProxyOrigin requires a loopback listener",
+      );
+    if (
+      proxyOrigin?.protocol !== "https:" ||
+      proxyOrigin.origin !== loopbackProxyOrigin
+    )
+      throw new Error(
+        "server.loopbackProxyOrigin must be an exact HTTPS origin",
+      );
+  }
+
+  const hostnamePattern =
+    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i;
+  if (
+    !Array.isArray(hostnames) ||
+    hostnames.some(
+      (name) =>
+        typeof name !== "string" ||
+        !hostnamePattern.test(name) ||
+        !/[a-z]/i.test(name),
+    )
+  ) {
+    throw new Error("server.hostnames must contain exact MagicDNS names");
+  }
+
+  return {
+    loopbackAddress,
+    bind,
+    port,
+    loopback: !local && loopback,
+    loopbackProxyOrigin: proxyOrigin ?? undefined,
+    allowedIps: local
+      ? [...new Set(["127.0.0.1", loopbackAddress])]
+      : allowedIps.map((ip) => tailscaleIp(ip, "server.allowedIps entry")),
+    hostnames: hostnames.map((name) => name.toLowerCase()),
+  };
+}
+
+export const defaultPorts = { planner: 5173, knowledge: 5183, workspace: 5193 };
+export function loadNetwork(path) {
+  if (!isAbsolute(path))
+    throw Error("Use an absolute network configuration path");
+  return networkSettings(parse(readFileSync(path, "utf8")));
+}
+/** @param {{bind?: string, loopbackAddress?: string, allowedIps?: string[], hostnames?: string[], ports: Record<string, number>, origins?: Record<string, string | undefined>}} config */
+export function networkSettings({
+  bind,
+  loopbackAddress = "127.0.0.1",
+  allowedIps,
+  hostnames,
+  ports,
+  origins,
+}) {
+  const service = (name) =>
+    serverSettings({
+      bind: bind ?? loopbackAddress,
+      loopbackAddress,
+      allowedIps: bind ? allowedIps : [loopbackAddress],
+      hostnames: bind ? hostnames : ["localhost"],
+      port: ports[name],
+      loopback: !!bind,
+      loopbackProxyOrigin: origins?.[name],
+    });
+  const network = {
+    planner: service("planner"),
+    knowledge: service("knowledge"),
+    workspace: service("workspace"),
+  };
+  if (new Set(Object.values(network).map((s) => s.port)).size !== 3)
+    throw Error("Private service ports must be distinct");
+  if (
+    network.workspace.loopbackProxyOrigin &&
+    (!network.planner.loopbackProxyOrigin ||
+      !network.knowledge.loopbackProxyOrigin)
+  )
+    throw Error("Specify all three HTTPS origins");
+  return network;
+}
+
 export function productionConfig({
   projectDir,
   appDataDir,
   devDataDir,
-  defaultPort,
+  service,
 }) {
   const loopbackAddress = "127.0.0.1";
-  function tailscaleIp(value, field) {
-    const ip = normalizeIp(value);
-    if (
-      !ip ||
-      !tailscaleAddresses.check(ip, isIP(ip) === 4 ? "ipv4" : "ipv6")
-    ) {
-      throw new Error(`${field} must be a single Tailscale IP address`);
-    }
-    return ip;
-  }
-
   function contains(parent, path) {
     const fromParent = relative(parent, path);
     return (
@@ -69,68 +184,19 @@ export function productionConfig({
       : {
           server: {
             bind: loopbackAddress,
-            port: defaultPort,
+            port: defaultPorts[service],
             allowedIps: [loopbackAddress],
             hostnames: ["localhost"],
           },
         };
     const server = config?.server;
     const storage = config?.storage ?? {};
-    const local = server?.bind === loopbackAddress;
-    const bind = local
-      ? loopbackAddress
-      : tailscaleIp(server?.bind, "server.bind");
-    if (isIP(bind) !== 4)
-      throw new Error("server.bind must be the host Tailscale IPv4 address");
-    const {
-      port,
-      allowedIps,
-      hostnames = [],
-      loopback = false,
-      loopbackProxyOrigin,
-    } = server;
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      throw new Error("server.port must be an integer from 1 to 65535");
-    }
-    if (!Array.isArray(allowedIps) || allowedIps.length === 0) {
-      throw new Error("server.allowedIps must contain at least one client IP");
-    }
-    if (local && allowedIps.some((ip) => normalizeIp(ip) !== loopbackAddress))
-      throw new Error("A loopback instance only authorizes 127.0.0.1");
-    if (typeof loopback !== "boolean")
-      throw new Error("server.loopback must be a boolean");
-    const proxyOrigin =
-      typeof loopbackProxyOrigin === "string"
-        ? URL.parse(loopbackProxyOrigin)
-        : null;
-    if (loopbackProxyOrigin !== undefined) {
-      if (!local && !loopback)
-        throw new Error(
-          "server.loopbackProxyOrigin requires a loopback listener",
-        );
-      if (
-        proxyOrigin?.protocol !== "https:" ||
-        proxyOrigin.origin !== loopbackProxyOrigin
-      )
-        throw new Error(
-          "server.loopbackProxyOrigin must be an exact HTTPS origin",
-        );
-    }
-
-    const hostnamePattern =
-      /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i;
-    if (
-      !Array.isArray(hostnames) ||
-      hostnames.some(
-        (name) =>
-          typeof name !== "string" ||
-          !hostnamePattern.test(name) ||
-          !/[a-z]/i.test(name),
-      )
-    ) {
-      throw new Error("server.hostnames must contain exact MagicDNS names");
-    }
-
+    if (config.networkFile && server)
+      throw Error("Choose either networkFile or server");
+    const settings = config.networkFile
+      ? loadNetwork(config.networkFile)[service]
+      : serverSettings(server);
+    const local = settings.bind === settings.loopbackAddress;
     const dataDir = storageDirectory(
       storage.dataDir ?? (local ? join(appDir, "Production") : undefined),
       "storage.dataDir",
@@ -173,7 +239,7 @@ export function productionConfig({
         );
       }
     }
-    const tls = server.tls == null ? undefined : server.tls;
+    const tls = server?.tls == null ? undefined : server.tls;
     const agentEnabled = config?.agent?.enabled ?? false;
     if (typeof agentEnabled !== "boolean") {
       throw new Error("agent.enabled must be a boolean");
@@ -193,14 +259,7 @@ export function productionConfig({
     }
 
     return {
-      bind,
-      port,
-      loopback: !local && loopback,
-      loopbackProxyOrigin: proxyOrigin ?? undefined,
-      allowedIps: local
-        ? [loopbackAddress]
-        : allowedIps.map((ip) => tailscaleIp(ip, "server.allowedIps entry")),
-      hostnames: hostnames.map((name) => name.toLowerCase()),
+      ...settings,
       dataDir,
       backupDir,
       syncDir,

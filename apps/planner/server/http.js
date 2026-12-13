@@ -5,24 +5,29 @@ import { createServer } from "node:http";
 import { createServer as createSecureServer } from "node:https";
 import { join } from "node:path";
 import express from "express";
-import { enforceAccess } from "../../../packages/runtime/access.js";
+import { privateAccess } from "../../../packages/runtime/access.js";
 import { accessLog } from "./access-log.ts";
 import { startAgent } from "./agent.ts";
 import { api } from "./api.ts";
 import { backupDatabase, backupStatus, lockData } from "./backup.ts";
-import { databaseFile, distDir, loopbackAddress } from "./config.js";
+import {
+  databaseFile,
+  distDir,
+  loopbackAddress as defaultLoopback,
+} from "./config.js";
 import { migrate, openDatabase, schemaVersion, versionOf } from "./db.ts";
 
 const dayMs = 86_400_000;
 
 /**
- * @param {import('./backup.ts').Storage & {bind:string, port:number, allowedIps:string[], hostnames:string[], loopback?:boolean, loopbackProxyOrigin?:URL, agentEnabled?:boolean, tls?:{certFile:string,keyFile:string}}} settings
+ * @param {import('./backup.ts').Storage & {bind:string, port:number, allowedIps:string[], hostnames:string[], loopbackAddress?:string, loopback?:boolean, loopbackProxyOrigin?:URL, agentEnabled?:boolean, tls?:{certFile:string,keyFile:string}}} settings
  * @param {{dev?:boolean, assetDir?:string, signals?:boolean, autoBackup?:boolean}} options
  */
 export async function serve(
   settings,
   { dev = false, assetDir = distDir, signals = true, autoBackup = !dev } = {},
 ) {
+  const loopbackAddress = settings.loopbackAddress ?? defaultLoopback;
   if (!dev) await access(join(assetDir, "index.html"));
   const release = await lockData(settings.dataDir);
   let database;
@@ -82,35 +87,8 @@ export async function serve(
         next();
       });
     }
-    const networkAccess = enforceAccess(settings, {
-      tls: !!settings.tls,
-      dev,
-      proxyOrigin:
-        settings.bind === loopbackAddress
-          ? settings.loopbackProxyOrigin
-          : undefined,
-    });
-    if (!dev && settings.loopback) {
-      const localAccess = enforceAccess(
-        {
-          bind: loopbackAddress,
-          port: settings.port,
-          allowedIps: [loopbackAddress],
-          hostnames: ["localhost"],
-        },
-        { proxyOrigin: settings.loopbackProxyOrigin },
-      );
-      app.use((req, res, next) => {
-        const check =
-          req.socket.localAddress === loopbackAddress
-            ? localAccess
-            : networkAccess;
-        check(req, res, next);
-      });
-      localServer = createServer(app);
-    } else {
-      app.use(networkAccess);
-    }
+    app.use(privateAccess(settings, dev));
+    if (settings.loopback) localServer = createServer(app);
     installRoutes(app, join(distDir, ".."), "planner");
     app.use("/api", api(database, mode, settings));
 

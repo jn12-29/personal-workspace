@@ -25,10 +25,11 @@ export function config(path?: string) {
     projectDir: checkout,
     appDataDir: home,
     devDataDir: join(home, "Development"),
-    defaultPort: 5183,
+    service: "knowledge",
   });
   const c = dev
     ? {
+        loopbackAddress: "127.0.0.1",
         bind: "127.0.0.1",
         port: 5185,
         allowedIps: ["127.0.0.1"],

@@ -66,8 +66,8 @@ console.log("最近备份", snapshots.at(-1) ?? "未发现");
 for (const [name, url] of [
   [
     "私有服务",
-    (c.bind === "127.0.0.1" || c.loopback
-      ? "http://127.0.0.1"
+    (c.bind === c.loopbackAddress || c.loopback
+      ? "http://" + c.loopbackAddress
       : (c.tls ? "https://" : "http://") + (c.hostnames[0] ?? c.bind)) +
       ":" +
       c.port +

@@ -317,11 +317,11 @@ async function checkDeployment() {
   let dist;
   let loopback;
   try {
-    const { loadProduction, distDir, loopbackAddress } =
+    const { loadProduction, distDir } =
       await import("../server/config.js");
     config = loadProduction(configPath);
     dist = distDir;
-    loopback = loopbackAddress;
+    loopback = config.loopbackAddress;
   } catch {
     return {
       endpoints: ["生产配置未能读取。可用 --config 指定实际配置。"],
