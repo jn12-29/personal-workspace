@@ -50,6 +50,7 @@ interface WorkspaceView {
   fullLoad: "idle" | "loading" | "error";
   childCounts: Record<string, ChildCount>;
   inboxRecords: number;
+  recordCounts: Record<string, number>;
   pending: Pending[];
   syncing: ReadonlySet<string>;
   settings: WorkspaceSettings;
@@ -207,6 +208,7 @@ class Workspace {
     fullLoad: "idle",
     childCounts: {},
     inboxRecords: 0,
+    recordCounts: {},
     pending: [],
     syncing: new Set(),
     mode: "development",
@@ -401,6 +403,7 @@ class Workspace {
         version: loaded.version,
         mode: loaded.mode,
         childCounts: loaded.childCounts,
+        recordCounts: loaded.recordCounts ?? {},
         inboxRecords: loaded.inboxRecords ?? 0,
       });
     } catch (error) {
@@ -428,6 +431,9 @@ class Workspace {
       settings: patch.settings ?? this.current.settings,
       inboxRecords: patch.inboxRecords ?? this.current.inboxRecords,
       status: "ready",
+      recordCounts: patch.recordCounts
+        ? { ...this.current.recordCounts, ...patch.recordCounts }
+        : this.current.recordCounts,
       childCounts: patch.childCounts
         ? { ...this.current.childCounts, ...patch.childCounts }
         : this.current.childCounts,

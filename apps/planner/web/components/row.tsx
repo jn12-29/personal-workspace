@@ -109,6 +109,7 @@ export function Row({
   path,
   children,
   progress,
+  recordToggle,
   expand,
   expanded,
   depth = 0,
@@ -127,6 +128,7 @@ export function Row({
   path?: string;
   children?: Item[];
   progress?: ChildCount;
+  recordToggle?: ReactNode;
   context?: RowContext;
   expand?: () => void;
   expanded?: boolean;
@@ -353,6 +355,7 @@ export function Row({
               {path}
             </button>
           )}
+          {recordToggle}
           {waiting && <span className="meta-icon">等待</span>}
           {ended && (
             <span>

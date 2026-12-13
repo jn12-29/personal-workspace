@@ -365,6 +365,25 @@ test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the brows
       "2001-01-05",
     );
     assert.equal(contribution.patch.records[0].links[0].itemId, next);
+    const direct = await cli(
+      "record",
+      "list",
+      "--item",
+      item.id,
+      "--direct",
+      "--scope",
+      "all",
+    );
+    assert.ok(
+      direct.rows.some(
+        (r: { id: string }) => r.id === late.patch.records[0].id,
+      ),
+    );
+    assert.ok(
+      !direct.rows.some(
+        (r: { id: string }) => r.id === contribution.patch.records[0].id,
+      ),
+    );
     const full = await cli(
       "review",
       "--from",

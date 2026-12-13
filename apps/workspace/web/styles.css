@@ -603,3 +603,10 @@ button:disabled {
   min-height: 44px;
   padding: 0 18px;
 }
+.projects .tree-record-list {
+  margin-left: 12px;
+  padding-inline: 4px;
+}
+.projects .tree-record-list .pagination {
+  flex-wrap: wrap;
+}

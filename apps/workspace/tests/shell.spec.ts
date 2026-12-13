@@ -150,3 +150,30 @@ test("Recover from a failed origin lookup without losing the requested tab", asy
     await s.stop();
   }
 });
+
+test("Planner sidebar opens a linked record without losing its branch", async ({
+  page,
+}, info) => {
+  const s = await services();
+  try {
+    await page.goto(s.origin);
+    await page.getByRole("button", { name: "规划", exact: true }).click();
+    const side = page.locator(".ws-side");
+    const toggle = side.getByRole("button", {
+      name: "研究计划 的关联记录 1 条",
+    });
+    if (info.project.name === "mobile") await toggle.tap();
+    else await toggle.press("Enter");
+    const linked = side.getByRole("button", { name: /文献讨论要点/ });
+    await expect(linked).toBeVisible();
+    await page.screenshot({ path: info.outputPath("sidebar-records.png") });
+    await linked.click();
+    await expect(
+      page.getByRole("complementary", { name: "记录详情" }),
+    ).toContainText("文献讨论要点");
+    await expect(page).toHaveURL(new RegExp("focus=" + s.pid));
+  } finally {
+    await page.context().close();
+    await s.stop();
+  }
+});

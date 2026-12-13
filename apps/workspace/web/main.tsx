@@ -413,7 +413,9 @@ function Shell({ origins }: { origins: Origins }) {
                   </button>
                 ))}
                 <h3>事项树</h3>
-                <ProjectTree data={data} linkedOnly={false} />
+                <div className="ws-planner">
+                  <ProjectTree data={data} linkedOnly={false} />
+                </div>
               </>
             )}
             <div

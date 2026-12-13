@@ -3033,3 +3033,54 @@ test("shared review groups a pending project across devices and keeps a later ba
   ).json();
   expect(item.item.parentId).toBe(project.actions[0].id);
 });
+
+test("Tree shows direct records on demand including archived sources", async ({
+  page,
+  host,
+  isMobile,
+}, info) => {
+  const db = openDatabase(join(host.dataDir, "planner.sqlite"));
+  const { create, send } = scenario(db);
+  const itemId = create("精读项目");
+  const child = create("实验方法", { parentId: itemId });
+  const id = randomUUID();
+  send({
+    kind: "recordCreate",
+    id,
+    body: "精读讨论\n保留这条原文",
+    links: [{ itemId, role: "source" }],
+  });
+  send({
+    kind: "recordUpdate",
+    id,
+    fields: { archived: true },
+    base: { archived: false },
+  });
+  send({
+    kind: "recordCreate",
+    id: randomUUID(),
+    body: "方法讨论",
+    links: [{ itemId: child, role: "related" }],
+  });
+  db.close();
+  const requests: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("direct=1")) requests.push(r.url());
+  });
+  await ready(page, host.origin);
+  await nav(page, "全部事项").click();
+  const toggle = page.getByRole("button", { name: "精读项目 的关联记录 1 条" });
+  await expect(toggle).toBeVisible();
+  expect(requests).toHaveLength(0);
+  if (isMobile) await toggle.tap();
+  else await toggle.press("Enter");
+  const list = page.getByRole("group", { name: "精读项目 的关联记录" });
+  await expect(list).toContainText("已封存");
+  await expect(list).toContainText("来源");
+  await expect(list).not.toContainText("方法讨论");
+  await page.screenshot({ path: info.outputPath("tree-records.png") });
+  await list.getByRole("button", { name: /精读讨论/ }).click();
+  await expect(
+    page.getByRole("complementary", { name: "记录详情" }),
+  ).toContainText("保留这条原文");
+});

@@ -811,6 +811,7 @@ export function App({ host }: { host?: Host }) {
       />
     ) : (
       <Tree
+        openRecord={openRecord}
         root={route.focus ? state.items.get(route.focus) : undefined}
         groups={groups}
         counts={state.childCounts}

@@ -16,6 +16,7 @@ import {
 import { childrenByParent, pathText } from "../../planner/web/selectors.ts";
 import { workspace } from "../../planner/web/workspace.ts";
 import type { Row } from "../../knowledge/web/client.ts";
+import { useTreeRecords } from "../../planner/web/components/records.tsx";
 import { plan } from "./layout.ts";
 export type Target = { project: string; note: string };
 export interface Data {
@@ -36,6 +37,9 @@ export function ProjectTree({
 }) {
   const { items, links, notes, open, manage } = data;
   const groups = childrenByParent(items);
+  const records = useTreeRecords((record, focus) =>
+    open(plan({ view: "tree", focus, record })),
+  );
   const [fold, setFold] = useState<string[]>([]);
   function tree(parent: string | null, depth: number): React.ReactNode {
     return groups.get(parent)?.map((item) => {
@@ -71,6 +75,7 @@ export function ProjectTree({
             >
               {item.title}
             </button>
+            {!linkedOnly && records.toggle(item)}
             {linkedOnly && (
               <button
                 title="关联知识节点"
@@ -81,6 +86,7 @@ export function ProjectTree({
               </button>
             )}
           </div>
+          {!linkedOnly && records.list(item)}
           {expanded && (
             <>
               {linkedOnly &&

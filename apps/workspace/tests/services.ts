@@ -11,9 +11,15 @@ export async function services() {
     port = await freePort();
   await mkdir(storage.dataDir);
   const db = openDatabase(join(storage.dataDir, "planner.sqlite"));
-  const { create } = scenario(db);
+  const { create, send } = scenario(db);
   const pid = create("研究计划", { attention: "now" });
   create("阅读论文", { parentId: pid });
+  send({
+    kind: "recordCreate",
+    id: crypto.randomUUID(),
+    body: "文献讨论要点",
+    links: [{ itemId: pid, role: "related" }],
+  });
   db.close();
   const networkFile = join(storage.directory, "network.yaml");
   await writeFile(

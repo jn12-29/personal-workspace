@@ -29,6 +29,7 @@ import { conflict, reject } from "./errors.ts";
 import {
   getRecord,
   inboxRecordCount,
+  recordCounts,
   linkedRecords,
   writeRecord,
 } from "./records.ts";
@@ -297,6 +298,12 @@ export class Mutation {
     const changed: Item[] = [];
     const removed: string[] = [];
     const parents = new Set<string>();
+    const linked = new Set<string>();
+    for (const { before, after } of this.recordChanges.values()) {
+      for (const record of [before, after])
+        if (record && !record.deletedAt)
+          for (const link of record.links) linked.add(link.itemId);
+    }
     for (const [id, delta] of this.itemChanges) {
       if (delta.after) changed.push(delta.after);
       else removed.push(id);
@@ -306,6 +313,9 @@ export class Mutation {
     return {
       items: changed,
       removed,
+      ...(linked.size
+        ? { recordCounts: recordCounts(this.db, [...linked]) }
+        : {}),
       ...(parents.size
         ? { childCounts: childCounts(this.db, [...parents]) }
         : {}),

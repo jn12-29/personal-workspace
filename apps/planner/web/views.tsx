@@ -56,13 +56,18 @@ import {
   type DateEvent,
 } from "./selectors.ts";
 import { useResource } from "./resource.ts";
-import { Records, recordDatePreferencesKey } from "./components/records.tsx";
+import {
+  Records,
+  recordDatePreferencesKey,
+  useTreeRecords,
+} from "./components/records.tsx";
 import { Journal } from "./components/journal.tsx";
 import { Timeline } from "./components/timeline.tsx";
 import { BranchFilter } from "./components/branch-filter.tsx";
 import { ServiceInfo } from "./components/service-info.tsx";
 
 export interface RowOptions {
+  recordToggle?: ReactNode;
   path?: string;
   context?: RowContext;
   eventFields?: DateField[];
@@ -277,6 +282,7 @@ const treeSortHints: Record<TreeSortRule, string> = {
 };
 
 export function Tree({
+  openRecord,
   root,
   groups,
   counts,
@@ -287,6 +293,7 @@ export function Tree({
   reset,
   sort,
 }: {
+  openRecord: (id: string) => void;
   root?: Item;
   groups: ReadonlyMap<string | null, Item[]>;
   expanded: ReadonlySet<string>;
@@ -298,6 +305,7 @@ export function Tree({
   sort: (parentId: string | null, rule: TreeSortRule) => void;
 }) {
   const [adding, setAdding] = useState<string | null>(null);
+  const records = useTreeRecords(openRecord);
   const [ended, setEnded] = useState(new Set<string>());
   const [limit, setLimit] = useState(100);
   const sortMenu = useRef<HTMLDetailsElement>(null);
@@ -346,6 +354,7 @@ export function Tree({
       <Fragment key={item.id}>
         {row(item, {
           context: "tree",
+          recordToggle: records.toggle(item),
           depth,
           expanded: isOpen,
           expand:
@@ -356,6 +365,7 @@ export function Tree({
                 }
               : undefined,
         })}
+        {records.list(item, depth)}
         {isOpen && depth < 4 && (
           <>
             {children.filter(active).map((child) => node(child, depth + 1))}
@@ -388,7 +398,15 @@ export function Tree({
                   已结束 {endedCount} 项
                 </button>
                 {ended.has(item.id) &&
-                  closed.map((child) => row(child, { context: "history" }))}
+                  closed.map((child) => (
+                    <Fragment key={child.id}>
+                      {row(child, {
+                        context: "history",
+                        recordToggle: records.toggle(child),
+                      })}
+                      {records.list(child)}
+                    </Fragment>
+                  ))}
               </div>
             )}
             {active(item) && !item.recurrence && (

@@ -65,12 +65,30 @@ export function linkedRecords(db: DatabaseSync, itemId: string) {
     .map(unpack);
 }
 
+export function recordCounts(
+  db: DatabaseSync,
+  ids?: string[],
+): Record<string, number> {
+  const query = db.prepare(
+    "SELECT item_id, count(*) AS total FROM record_links JOIN records ON records.id = record_id WHERE records.deleted_at IS NULL" +
+      (ids ? " AND item_id IN (SELECT value FROM json_each(?))" : "") +
+      " GROUP BY item_id",
+  );
+  const counts: Record<string, number> = Object.fromEntries(
+    (ids ?? []).map((id) => [id, 0]),
+  );
+  for (const row of ids ? query.all(JSON.stringify(ids)) : query.all())
+    counts[String(row.item_id)] = Number(row.total);
+  return counts;
+}
+
 export function recordPage(
   db: DatabaseSync,
   options: {
     scope?: RecordScope;
     query?: string;
     itemId?: string;
+    direct?: boolean;
     from?: string;
     to?: string;
     offset?: number;
@@ -93,7 +111,9 @@ export function recordPage(
     clauses.push("json_extract(data, '$.remindOnHome') = 1");
   if (options.itemId) {
     clauses.push(
-      "id IN (WITH RECURSIVE branch(id) AS (SELECT ? UNION ALL SELECT i.id FROM branch b CROSS JOIN items i ON i.parent_id = b.id WHERE i.deleted_at IS NULL) SELECT record_id FROM record_links JOIN branch ON item_id = branch.id)",
+      options.direct
+        ? "id IN (SELECT record_id FROM record_links WHERE item_id = ?)"
+        : "id IN (WITH RECURSIVE branch(id) AS (SELECT ? UNION ALL SELECT i.id FROM branch b CROSS JOIN items i ON i.parent_id = b.id WHERE i.deleted_at IS NULL) SELECT record_id FROM record_links JOIN branch ON item_id = branch.id)",
     );
     bindings.push(options.itemId);
   }

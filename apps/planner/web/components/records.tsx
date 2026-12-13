@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, NotebookPen, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { localDay, prettyDate } from "../../shared/dates.ts";
 import type { Item } from "../../shared/model.ts";
@@ -168,17 +168,72 @@ export function archiveCommand({
   };
 }
 
+function relationLabel(record: RecordPreview, itemId: string) {
+  const link = record.links.find((link) => link.itemId === itemId);
+  if (!link) return "子事项记录";
+  return link.role === "source" ? "来源记录" : "关联记录";
+}
+
+export function useTreeRecords(
+  open: (recordId: string, itemId: string) => void,
+) {
+  const { recordCounts, settings } = useWorkspace();
+  const [expanded, setExpanded] = useState<string>();
+  const timezone =
+    settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  function toggle(item: Item) {
+    const count = recordCounts[item.id];
+    if (!count) return null;
+    return (
+      <button
+        type="button"
+        className="tree-record-toggle"
+        aria-expanded={expanded === item.id}
+        aria-label={item.title + " 的关联记录 " + count + " 条"}
+        onClick={() => setExpanded(expanded === item.id ? undefined : item.id)}
+      >
+        <NotebookPen aria-hidden="true" />
+        记录 {count}
+      </button>
+    );
+  }
+  function list(item: Item, depth = 0) {
+    if (expanded !== item.id || !recordCounts[item.id]) return null;
+    return (
+      <div
+        className={
+          "tree-record-list tree-extra depth-" + Math.min(depth + 1, 4)
+        }
+        role="group"
+        aria-label={item.title + " 的关联记录"}
+      >
+        <Records
+          key={item.id}
+          scope="all"
+          direct
+          itemId={item.id}
+          timezone={timezone}
+          open={(id) => open(id, item.id)}
+        />
+      </div>
+    );
+  }
+  return { toggle, list };
+}
+
 export function Records({
   scope,
   itemId,
   timezone,
   open,
+  direct = false,
   empty = true,
 }: {
   scope: RecordScope;
   itemId?: string;
   timezone: string;
   open: (id: string) => void;
+  direct?: boolean;
   empty?: boolean;
 }) {
   const state = useWorkspace();
@@ -190,6 +245,7 @@ export function Records({
     limit: String(limit),
   });
   if (itemId) params.set("item", itemId);
+  if (direct) params.set("direct", "1");
   const resource = useResource<RecordPage>(
     "/records?" + params,
     state.revision,
@@ -207,6 +263,8 @@ export function Records({
   const list = [...drafts, ...fromServer]
     .map((r) => localEdit(r, state.pending))
     .filter((record) => {
+      if (direct && !record.links.some((link) => link.itemId === itemId))
+        return false;
       if (scope === "trash") return !!record.deletedAt;
       if (record.deletedAt) return false;
       if (scope !== "all" && record.archived !== (scope === "archived"))
@@ -226,13 +284,14 @@ export function Records({
         onClick={() => open(record.id)}
       >
         <span className="record-title">{recordHeading(record.body)}</span>
-        {record.body.trim() !== recordHeading(record.body) && (
+        {!direct && record.body.trim() !== recordHeading(record.body) && (
           <span className="record-excerpt">
             {record.excerpt ?? record.body.trim().slice(0, 180)}
           </span>
         )}
         <span className="record-meta">
-          {record.source === "agent" ? "Agent" : "记录"}
+          {itemId ? relationLabel(record, itemId) : "记录"}
+          {record.source === "agent" && " · Agent"}
           {record.occurredOn && ` · 发生于 ${record.occurredOn}`}
           {record.archived
             ? " · 已封存"

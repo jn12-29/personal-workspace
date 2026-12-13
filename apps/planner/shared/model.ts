@@ -70,6 +70,7 @@ export interface Patch {
   records?: PlannerRecord[];
   removedRecords?: string[];
   inboxRecords?: number;
+  recordCounts?: Record<string, number>;
 }
 
 export interface ChildCount {
@@ -89,6 +90,7 @@ export interface Bootstrap extends Head {
   mode: "development" | "production";
   version: string;
   inboxRecords?: number;
+  recordCounts?: Record<string, number>;
 }
 
 export type Changes =

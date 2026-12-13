@@ -132,6 +132,7 @@ try {
       context: { type: "string" },
       offset: { type: "string" },
       full: { type: "boolean" },
+      direct: { type: "boolean" },
       limit: { type: "string" },
       scope: { type: "string" },
       parent: { type: "string" },
@@ -431,6 +432,7 @@ try {
     } else if (command === "record" && operation === "list" && !argument) {
       result = await send(
         route("/records", {
+          direct: values.direct ? "1" : undefined,
           scope: values.scope,
           item: values.item,
           from: values.from,

@@ -17,6 +17,7 @@ import {
   overviewMarkdown,
   workspaceContext,
 } from "../server/workspace-context.ts";
+import { bootstrap, changes } from "../server/queries.ts";
 import { scenario } from "./helpers.ts";
 import {
   getAgentDocument,
@@ -96,6 +97,12 @@ test("T02 T03 T04 T05 T06 T10 T14 T21 — records preserve the original through 
   assert.deepEqual(head(db), snapshot);
   const result = runAgentCommand(db, "apply", command);
   assert.equal(recordPage(db, { itemId: root }).rows[0].id, id);
+  assert.equal(recordPage(db, { itemId: root, direct: true }).total, 0);
+  assert.deepEqual(result.patch.recordCounts, { [task]: 1, [other]: 1 });
+  assert.deepEqual(
+    bootstrap(db, "development", "test").recordCounts,
+    result.patch.recordCounts,
+  );
   assert.equal(recordPage(db, { itemId: other }).rows[0].id, id);
   assert.equal(getRecord(db, id)?.body, original);
   const scoped = workspaceContext(db, root, {
@@ -245,7 +252,14 @@ test("Archiving suspends reminders and inbox membership without losing links", (
     recordPage(db, { scope: "all", itemId }).rows[0].links,
     links,
   );
-  send({ kind: "recordTrash", id });
+  const before = head(db);
+  assert.equal(
+    send({ kind: "recordTrash", id }).patch.recordCounts?.[itemId],
+    0,
+  );
+  const update = changes(db, before.epoch, before.revision);
+  assert.ok(!update.reset);
+  assert.equal(update.recordCounts?.[itemId], 0);
   assert.equal(recordPage(db, { scope: "archived" }).total, 0);
   send({ kind: "recordRestore", id });
   assert.equal(getRecord(db, id)?.archived, true);

@@ -19,7 +19,7 @@ import {
   settings,
   unpack,
 } from "./db.ts";
-import { inboxRecordCount, recordPage } from "./records.ts";
+import { inboxRecordCount, recordCounts, recordPage } from "./records.ts";
 import { reject, type PlannerError } from "./errors.ts";
 
 export const pageSize = 50;
@@ -73,6 +73,7 @@ export function bootstrap(
     version,
     settings: settings(db),
     inboxRecords: inboxRecordCount(db),
+    recordCounts: scope === "all" ? recordCounts(db) : undefined,
     items: selected,
     childCounts: childCounts(
       db,
@@ -98,6 +99,7 @@ export function changes(
     return { ...now, reset: true };
   const updated = new Map<string, Item | null>();
   const counts = {};
+  let linked: Record<string, number> | undefined;
   let preferences;
   let inboxRecords: number | undefined;
   for (const row of rows) {
@@ -107,12 +109,14 @@ export function changes(
     preferences = patch.settings ?? preferences;
     inboxRecords = patch.inboxRecords ?? inboxRecords;
     Object.assign(counts, patch.childCounts);
+    if (patch.recordCounts) Object.assign((linked ??= {}), patch.recordCounts);
   }
   return {
     ...now,
     settings: preferences,
     inboxRecords,
     childCounts: counts,
+    recordCounts: linked,
     items: [...updated.values()].filter((item): item is Item => !!item),
     removed: [...updated].filter(([, item]) => !item).map(([id]) => id),
   };

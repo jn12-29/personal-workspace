@@ -102,12 +102,18 @@ export function plannerReads(db: DatabaseSync) {
     const limit = integer(req.query.limit, 30);
     if (!itemId.success || limit < 1 || limit > 100)
       reject("BAD_QUERY", "记录范围或分页参数无效。");
+    if (
+      req.query.direct !== undefined &&
+      (req.query.direct !== "1" || !itemId.data)
+    )
+      reject("BAD_QUERY", "直接关联查询需要指定事项和 direct=1。");
     const journal = req.query.date === "occurrence";
     const page = recordPage(db, {
       bodyLimit: 1200,
       scope: scope.data,
       query: query.trim(),
       itemId: itemId.data,
+      direct: req.query.direct === "1",
       dateField: journal ? "occurrence" : undefined,
       ...dateRange(req.query),
       limit,

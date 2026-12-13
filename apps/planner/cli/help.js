@@ -80,8 +80,8 @@ The environment profile takes precedence at its bound origin. Without a saved ad
     "Return a record to the journal and resume its reminder and inbox settings.",
   ],
   "record list": [
-    "planner record list [--scope active|inbox|home|archived|all|trash] [--item UUID] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--limit N] [--offset N]",
-    "Defaults to active records. Use archived for archived records or all for both. Follow nextOffset until null.",
+    "planner record list [--scope active|inbox|home|archived|all|trash] [--item UUID [--direct]] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--limit N] [--offset N]",
+    "Use --item for a branch, or add --direct for the item alone. Defaults to active records. Use archived for archived records or all for both. Follow nextOffset until null.",
   ],
   "record show": [
     "planner record show <UUID> [--scope pending] [--json]",
