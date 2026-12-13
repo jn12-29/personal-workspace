@@ -2,6 +2,8 @@
 
 在自己的 Mac 上运行的单用户规划工具。用「随想记」保存想法与进展，用事项树拆解项目，用时间线查看计划、截止和跟进。外部 Shell Agent 可以读取同一工作区，并把建议交给你在网页审阅。
 
+处理完一条随想后，点击记录右上角的「封存记录」。在「随想记 → 已封存」中可以搜索原文或解除封存。封存期间暂停首页提醒，记录不计入待整理。关联事项和回顾仍保留这条记录。
+
 Personal Planner is a self-hosted, single-user workspace for tasks, notes and schedules.
 
 ![Personal Planner 规划页](docs/screenshots/desktop-plan.png)

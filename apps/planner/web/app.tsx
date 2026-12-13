@@ -1,3 +1,4 @@
+import type { JournalScope } from "../shared/records.ts";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   CalendarDays,
@@ -79,7 +80,7 @@ export interface Route {
   item?: string;
   record?: string;
   focus?: string;
-  journalPending?: boolean;
+  journalScope?: JournalScope;
 }
 type Overlay =
   | { kind: "search" | "sync" }
@@ -130,7 +131,12 @@ export function readRoute(search = location.search): Route {
     item: query.get("item") ?? undefined,
     record: query.get("record") ?? undefined,
     focus: query.get("focus") ?? undefined,
-    journalPending: view === "inbox" && query.get("filter") === "pending",
+    journalScope:
+      query.get("filter") === "pending"
+        ? "inbox"
+        : query.get("filter") === "archived"
+          ? "archived"
+          : "active",
   };
 }
 
@@ -277,8 +283,15 @@ export function App({ host }: { host?: Host }) {
     if (next.item) params.set("item", next.item);
     if (next.record) params.set("record", next.record);
     if (next.focus) params.set("focus", next.focus);
-    if (next.view === "inbox" && next.journalPending)
-      params.set("filter", "pending");
+    if (
+      next.view === "inbox" &&
+      next.journalScope &&
+      next.journalScope !== "active"
+    )
+      params.set(
+        "filter",
+        next.journalScope === "inbox" ? "pending" : "archived",
+      );
     const query = params.toString();
     const url = location.pathname + (query ? "?" + query : "");
     if (replace) history.replaceState(null, "", url);
@@ -777,13 +790,13 @@ export function App({ host }: { host?: Host }) {
         items={state.items}
         today={today}
         row={render}
-        inbox={() => navigate({ view: "inbox", journalPending: true })}
+        inbox={() => navigate({ view: "inbox", journalScope: "inbox" })}
         later={preferences.later}
         setLater={(later) => setPreferences((value) => ({ ...value, later }))}
         inboxOnly={route.view === "inbox"}
-        journalPending={!!route.journalPending}
-        setJournalPending={(journalPending) =>
-          navigate({ ...route, journalPending }, true)
+        journalScope={route.journalScope ?? "active"}
+        setJournalScope={(journalScope) =>
+          navigate({ ...route, journalScope }, true)
         }
         recordCount={recordCount}
         timezone={timeZone}
@@ -846,7 +859,7 @@ export function App({ host }: { host?: Host }) {
         revision={state.revision}
         row={render}
         back={() => navigate({ view: "history" })}
-        inbox={() => navigate({ view: "inbox", journalPending: true })}
+        inbox={() => navigate({ view: "inbox", journalScope: "inbox" })}
         openRecord={openRecord}
         items={state.items}
         timezone={timeZone}

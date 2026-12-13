@@ -116,6 +116,7 @@ export class Mutation {
     const before = getRecord(this.db, id);
     const after = record && {
       ...record,
+      archived: record.archived ?? false,
       remindOnHome: record.remindOnHome ?? false,
       links: [...record.links].sort((a, b) => a.itemId.localeCompare(b.itemId)),
       updatedAt: touch ? this.time : record.updatedAt,

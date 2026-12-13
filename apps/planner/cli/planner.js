@@ -409,6 +409,25 @@ try {
           scope: values.scope,
         }),
       );
+    } else if (
+      command === "record" &&
+      ["archive", "unarchive"].includes(operation) &&
+      argument &&
+      !extra.length
+    ) {
+      const archived = operation === "archive";
+      result = await direct(send, {
+        kind: "agentBatch",
+        summary: archived ? "封存记录" : "解除封存",
+        actions: [
+          {
+            kind: "recordUpdate",
+            id: argument,
+            fields: { archived },
+            base: { archived: !archived },
+          },
+        ],
+      });
     } else if (command === "record" && operation === "list" && !argument) {
       result = await send(
         route("/records", {

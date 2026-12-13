@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, PanelRight, Pencil } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  ChevronDown,
+  PanelRight,
+  Pencil,
+} from "lucide-react";
 import Markdown from "react-markdown";
 import { localDay } from "../../shared/dates.ts";
 import { itemPath, recordHeading, type Item } from "../../shared/model.ts";
-import type { PlannerRecord } from "../../shared/records.ts";
+import type {
+  JournalScope as Scope,
+  PlannerRecord,
+} from "../../shared/records.ts";
 import { request } from "../api.ts";
 import { useResource } from "../resource.ts";
 import { useWorkspace, workspace } from "../workspace.ts";
@@ -11,6 +20,7 @@ import { BranchFilter, choicePath } from "./branch-filter.tsx";
 import { JournalEditor } from "./journal-editor.tsx";
 import { Empty, Section, Segmented } from "./primitives.tsx";
 import {
+  archiveCommand,
   localEdit,
   pendingRecord,
   RecordDateGroups,
@@ -25,7 +35,6 @@ type JournalPages = Omit<JournalPage, "total"> & {
   count: number;
 };
 type Filters = { q: string; from: string; to: string; item: string };
-type Scope = "active" | "inbox";
 
 function useJournalPages(path: string, revision: number) {
   const [count, setCount] = useState(1);
@@ -122,6 +131,7 @@ function JournalEntry({
   const snippet = foldedBody(record.body);
   const canExpand = preview.truncated || snippet !== record.body;
   const title = recordHeading(record.body);
+  const archiveLabel = record.archived ? "解除封存" : "封存记录";
   return (
     <article className="journal-entry" data-record-id={record.id}>
       <header className="journal-entry-header">
@@ -132,12 +142,25 @@ function JournalEntry({
               : timeLabel(record.createdAt, timezone)}
           </time>
           {record.source === "agent" && <span>Agent</span>}
-          {!record.triaged && <span>待整理</span>}
-          {record.remindOnHome && <span>首页提醒</span>}
+          {!record.archived && !record.triaged && <span>待整理</span>}
+          {!record.archived && record.remindOnHome && <span>首页提醒</span>}
           {state.syncing.has(record.id) && <span>待同步</span>}
         </div>
         {!editing && (
           <div className="journal-entry-actions">
+            <button
+              type="button"
+              className="icon-button"
+              title={archiveLabel}
+              aria-label={archiveLabel + " " + title}
+              onClick={() => void workspace.enqueue(archiveCommand(record))}
+            >
+              {record.archived ? (
+                <ArchiveRestore size={16} />
+              ) : (
+                <Archive size={16} />
+              )}
+            </button>
             <button
               type="button"
               className="icon-button"
@@ -295,7 +318,12 @@ function JournalStream({
   const days = new Map<string, RecordPreview[]>();
   for (const value of rows.values()) {
     const record = localEdit(value, state.pending);
-    if (record.deletedAt || (scope === "inbox" && record.triaged)) continue;
+    if (
+      record.deletedAt ||
+      record.archived !== (scope === "archived") ||
+      (scope === "inbox" && record.triaged)
+    )
+      continue;
     const day =
       record.occurredOn ?? localDay(new Date(record.createdAt), timezone);
     if (
@@ -420,15 +448,16 @@ export function Journal({
       <JournalEditor
         items={state.items}
         saved={(triaged) => {
-          if (triaged) setScope("active");
+          if (triaged || scope === "archived") setScope("active");
         }}
       />
       <div className="journal-toolbar">
         <Segmented
           name="随想记视图"
           options={[
-            ["active", "全部记录"],
+            ["active", "未封存"],
             ["inbox", "待整理"],
+            ["archived", "已封存"],
           ]}
           active={scope}
           change={setScope}

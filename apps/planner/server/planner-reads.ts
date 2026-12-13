@@ -164,7 +164,12 @@ export function plannerReads(db: DatabaseSync) {
             bodyLimit: 1200,
             ...filters,
             query: q.trim(),
-            scope: scope === "trash" ? "trash" : "active",
+            scope:
+              scope === "trash"
+                ? "trash"
+                : scope === "history"
+                  ? "archived"
+                  : "active",
             offset,
             limit: 50,
           });

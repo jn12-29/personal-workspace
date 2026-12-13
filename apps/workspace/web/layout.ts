@@ -19,12 +19,13 @@ export const initial: Layout = {
   panel: "",
 };
 export const note = (id = "") => "knowledge/" + id;
-export function plan({ view, item, focus, record, journalPending }: Route) {
+export function plan({ view, item, focus, record, journalScope }: Route) {
   const q = new URLSearchParams({ view });
   if (item) q.set("item", item);
   if (focus) q.set("focus", focus);
   if (record) q.set("record", record);
-  if (journalPending) q.set("filter", "pending");
+  if (view === "inbox" && journalScope && journalScope !== "active")
+    q.set("filter", journalScope === "inbox" ? "pending" : "archived");
   return "planner?" + q;
 }
 export function panelFor(key: string): Panel {

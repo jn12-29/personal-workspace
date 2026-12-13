@@ -1609,13 +1609,24 @@ test("A03 — record reminders can be opted into and cleared from home", async (
   await activate(page.getByRole("button", { name: "记为待整理", exact: true }));
   await activate(nav(page, "随想记"));
   const view = page.getByRole("group", { name: "随想记视图" });
-  const all = view.getByRole("button", { name: "全部记录" });
+  const all = view.getByRole("button", { name: "未封存" });
   const inbox = view.getByRole("button", { name: "待整理", exact: true });
   const ordinary = page
     .locator(".journal-entry")
     .filter({ hasText: "普通的随想记录" });
   await expect(ordinary).toBeVisible();
   await expect(all).toHaveAttribute("aria-pressed", "true");
+  await activate(ordinary.getByRole("button", { name: /封存记录/ }));
+  await expect(ordinary).toHaveCount(0);
+  await activate(view.getByRole("button", { name: "已封存" }));
+  await expect(ordinary).toBeVisible();
+  await page.reload();
+  const restore = ordinary.getByRole("button", { name: /解除封存/ });
+  if (isMobile) await restore.tap();
+  else await restore.press("Enter");
+  await expect(ordinary).toHaveCount(0);
+  await activate(all);
+  await expect(ordinary).toBeVisible();
   await activate(inbox);
   await expect(ordinary).toHaveCount(0);
   const flagged = page

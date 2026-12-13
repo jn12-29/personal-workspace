@@ -112,6 +112,7 @@ export function pendingRecord(entry: Pending): RecordPreview | undefined {
     id: value.id,
     body: value.body,
     occurredOn: value.occurredOn ?? null,
+    archived: false,
     triaged: value.triaged ?? true,
     remindOnHome: value.remindOnHome ?? false,
     source: "user",
@@ -155,6 +156,18 @@ export function localEdit(record: RecordPreview, pending: Pending[]) {
   return record;
 }
 
+export function archiveCommand({
+  id,
+  archived,
+}: Pick<PlannerRecord, "id" | "archived">) {
+  return {
+    kind: "recordUpdate" as const,
+    id,
+    fields: { archived: !archived },
+    base: { archived },
+  };
+}
+
 export function Records({
   scope,
   itemId,
@@ -196,6 +209,8 @@ export function Records({
     .filter((record) => {
       if (scope === "trash") return !!record.deletedAt;
       if (record.deletedAt) return false;
+      if (scope !== "all" && record.archived !== (scope === "archived"))
+        return false;
       if (scope === "inbox") return !record.triaged;
       if (scope === "home") return record.remindOnHome;
       return true;
@@ -219,7 +234,9 @@ export function Records({
         <span className="record-meta">
           {record.source === "agent" ? "Agent" : "记录"}
           {record.occurredOn && ` · 发生于 ${record.occurredOn}`}
-          {scope !== "home" && record.remindOnHome && " · 首页提醒"}
+          {record.archived
+            ? " · 已封存"
+            : scope !== "home" && record.remindOnHome && " · 首页提醒"}
           {state.syncing.has(record.id) && " · 待同步"}
         </span>
       </button>
@@ -301,7 +318,7 @@ export function RelatedRecords({
         </button>
       )}
       <Records
-        scope="active"
+        scope="all"
         itemId={item.id}
         timezone={timezone}
         open={open}
@@ -522,7 +539,7 @@ export function RecordDetail({
                   });
                 }}
               />
-              在首页提醒
+              {record.archived ? "解除封存后在首页提醒" : "在首页提醒"}
             </label>
           )}
           {!!resource.data?.sources?.length && (
@@ -676,6 +693,13 @@ export function RecordDetail({
                 </form>
               )}
               <div className="detail-actions">
+                <button
+                  className="button quiet"
+                  disabled={saving}
+                  onClick={() => void send(archiveCommand(record))}
+                >
+                  {record.archived ? "解除封存" : "封存记录"}
+                </button>
                 {derive === undefined && (
                   <button
                     className="button quiet"

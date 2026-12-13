@@ -1,3 +1,4 @@
+import type { JournalScope } from "../shared/records.ts";
 import {
   Fragment,
   memo,
@@ -112,8 +113,8 @@ export function Plan({
   later,
   setLater,
   inboxOnly,
-  journalPending,
-  setJournalPending,
+  journalScope,
+  setJournalScope,
   recordCount,
   timezone,
   openRecord,
@@ -126,8 +127,8 @@ export function Plan({
   later: boolean;
   setLater: (show: boolean) => void;
   inboxOnly?: boolean;
-  journalPending: boolean;
-  setJournalPending: (pending: boolean) => void;
+  journalScope: JournalScope;
+  setJournalScope: (scope: JournalScope) => void;
   recordCount: number;
   timezone: string;
   openRecord: (id: string) => void;
@@ -220,8 +221,8 @@ export function Plan({
   if (inboxOnly)
     return (
       <Journal
-        scope={journalPending ? "inbox" : "active"}
-        setScope={(scope) => setJournalPending(scope === "inbox")}
+        scope={journalScope}
+        setScope={setJournalScope}
         timezone={timezone}
         open={openRecord}
         openItem={openItem}

@@ -17,6 +17,7 @@ const recordColumns =
 const dataSelect = "SELECT " + recordColumns + " FROM records";
 
 const unpack = (row: SqlRow): PlannerRecord => ({
+  archived: false,
   remindOnHome: false,
   ...JSON.parse(String(row.data)),
   links: JSON.parse(String(row.links)),
@@ -37,7 +38,7 @@ export const inboxRecordCount = (db: DatabaseSync) =>
   Number(
     db
       .prepare(
-        "SELECT count(*) AS n FROM records WHERE deleted_at IS NULL AND triaged = 0",
+        "SELECT count(*) AS n FROM records WHERE deleted_at IS NULL AND triaged = 0 AND coalesce(json_extract(data, '$.archived'), 0) = 0",
       )
       .get()!.n,
   );
@@ -83,6 +84,10 @@ export function recordPage(
   ];
   const bindings: SQLInputValue[] = [];
   const query = options.query?.toLowerCase().normalize("NFC");
+  if (options.scope === "archived")
+    clauses.push("coalesce(json_extract(data, '$.archived'), 0) = 1");
+  else if (options.scope !== "trash" && options.scope !== "all")
+    clauses.push("coalesce(json_extract(data, '$.archived'), 0) = 0");
   if (options.scope === "inbox") clauses.push("triaged = 0");
   if (options.scope === "home")
     clauses.push("json_extract(data, '$.remindOnHome') = 1");
@@ -183,10 +188,11 @@ export function recordSemantic(record: PlannerRecord | null) {
   const {
     updatedAt: _updatedAt,
     revision: _revision,
+    archived = false,
     remindOnHome = false,
     ...rest
   } = record;
-  return { ...rest, remindOnHome };
+  return { ...rest, archived, remindOnHome };
 }
 
 export function applyRecord(
@@ -213,6 +219,7 @@ export function applyRecord(
     }
     m.putRecord(command.id, {
       ...data,
+      archived: false,
       remindOnHome: data.remindOnHome ?? false,
       source,
       createdAt: m.time,
@@ -290,6 +297,8 @@ export function applyRecord(
     }
     if (keys.some((key) => !matches(key, fields)))
       m.putRecord(prior.id, { ...prior, ...fields });
+    if (fields.archived !== undefined && keys.length === 1)
+      return fields.archived ? "已封存记录" : "已解除封存";
     if (fields.remindOnHome !== undefined && keys.length === 1)
       return fields.remindOnHome ? "已开启首页提醒" : "已关闭首页提醒";
     if (fields.triaged !== undefined && keys.length === 1)

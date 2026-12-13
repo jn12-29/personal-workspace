@@ -55,6 +55,7 @@ const captions: Record<EditKey, string> = {
   followupDate: "跟进日",
   body: "记录正文",
   occurredOn: "发生日期",
+  archived: "已封存",
   triaged: "已整理",
   remindOnHome: "在首页提醒",
   role: "关联方式",
@@ -208,6 +209,7 @@ const enumChoices: Partial<
   ],
 };
 const flagKeys: EditKey[] = [
+  "archived",
   "triaged",
   "remindOnHome",
   "branch",

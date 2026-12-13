@@ -20,6 +20,7 @@ const migrations = [
   new URL("./migrations/004-home-reminders.sql", import.meta.url),
   new URL("./migrations/005-agent-documents.sql", import.meta.url),
   new URL("./migrations/006-change-overlay.sql", import.meta.url),
+  new URL("./migrations/007-record-archive.sql", import.meta.url),
 ];
 export const schemaVersion = migrations.length;
 export const timeout = 5_000;

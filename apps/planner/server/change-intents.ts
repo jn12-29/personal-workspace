@@ -103,6 +103,7 @@ export function loadChangeIntent(db: DatabaseSync, input: unknown) {
                   plannedDate: null,
                   dueDate: null,
                   followupDate: null,
+                  archived: false,
                   remindOnHome: false,
                   ...a,
                 };
@@ -327,6 +328,7 @@ export function loadChangeIntent(db: DatabaseSync, input: unknown) {
               ...action,
               id: created("record", as, {
                 ...action,
+                archived: false,
                 remindOnHome: action.remindOnHome ?? false,
               }),
               links: links.map(({ item, role }) => ({

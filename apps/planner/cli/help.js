@@ -71,9 +71,17 @@ The environment profile takes precedence at its bound origin. Without a saved ad
     "planner record add <text>|--stdin [--link TITLE_OR_PATH_OR_UUID] [--date YYYY-MM-DD] [--remind-on-home]",
     "Save a journal entry. --link accepts an exact item title, a full path such as 'Research / Cache Experiments', or a UUID. Ambiguous matches return candidate paths and IDs. --date sets when the work happened.",
   ],
+  "record archive": [
+    "planner record archive <UUID>",
+    "Hide a record from the active journal, inbox and home reminders. Keep its links and settings.",
+  ],
+  "record unarchive": [
+    "planner record unarchive <UUID>",
+    "Return a record to the journal and resume its reminder and inbox settings.",
+  ],
   "record list": [
-    "planner record list [--scope active|inbox|home|trash] [--item UUID] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--limit N] [--offset N]",
-    "List a page of records. Follow nextOffset until null.",
+    "planner record list [--scope active|inbox|home|archived|all|trash] [--item UUID] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--limit N] [--offset N]",
+    "Defaults to active records. Use archived for archived records or all for both. Follow nextOffset until null.",
   ],
   "record show": [
     "planner record show <UUID> [--scope pending] [--json]",
@@ -97,7 +105,7 @@ The environment profile takes precedence at its bound origin. Without a saved ad
   ],
   search: [
     "planner search <text> [--type all|item|record] [--scope active|history|trash|pending] [--item UUID] [--from DATE] [--to DATE] [--offset N] --json",
-    "Use --scope pending for proposals, with stable content IDs, confirmed values, suggested actions and human edits. Search titles, paths, notes and record content. Use the returned UUID to distinguish items with the same title.",
+    "Use --scope history for archived records. Use --scope pending for proposals, with stable content IDs, confirmed values, suggested actions and human edits. Search titles, paths, notes and record content. Use the returned UUID to distinguish items with the same title.",
   ],
   review: [
     "planner review [7|30] [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--item UUID] [--full | --limit N --offset N] --json",
@@ -216,6 +224,7 @@ Read:
 
 Write:
   capture <text>                  Preserve raw input for clarification
+  record archive|unarchive <UUID> Archive a record or return it to the journal
   record add --stdin              Keep a record, optionally linked to an item
   item add <title>                Create one explicit item
   item done <UUID>                Complete the identified item

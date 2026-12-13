@@ -53,6 +53,8 @@ planner record add '完成对照组复核' --link '科研 / 项目名称'
 planner item add '核对原始读数' --parent PROJECT_UUID --attention next
 ```
 
+用 `planner record archive UUID` 封存，`planner record unarchive UUID` 解除封存。封存保留关联和整理状态，暂停首页提醒。默认列表只显示未封存记录，`record list --scope archived` 和 `search 关键词 --scope history` 查封存记录，`record list --scope all` 同时列出两者。送审用 `recordUpdate` 的 `archived` 布尔字段。
+
 首页提醒默认关闭，独立于整理状态。可用 `recordUpdate` 将 `remindOnHome` 写入 `fields`。
 
 请先搜索已有对象，保留原始观察，依据实际内容决定是否需要事项、归属和日期。只有获得直接写入授权时才使用写命令。多项直接操作可以用 `planner preview --file batch.json` 检查后调用 `planner apply --file batch.json`，沿用同一命令 ID 重试。成功后回报实际改动和 `undoId`。详情见 `planner apply --help`。

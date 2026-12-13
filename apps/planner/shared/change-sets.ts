@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { agentActionSchema, idSchema } from "./commands.ts";
 import {
+  recordContentKeys,
   recordEditable,
   recordLinkSchema,
   recordSourceSchema,
@@ -63,6 +64,7 @@ export const editKeys = [
   "followupDate",
   "body",
   "occurredOn",
+  "archived",
   "triaged",
   "remindOnHome",
   "role",
@@ -212,7 +214,7 @@ export const editableKeys = (action: AgentAction): readonly EditKey[] => {
     case "move":
       return ["parentId", "attention", "beforeId", "order"];
     case "recordCreate":
-      return [...recordEditable];
+      return [...recordContentKeys];
     case "recordUpdate":
       return recordEditable.filter((key) => key in action.fields);
     case "recordLink":

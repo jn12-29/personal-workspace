@@ -69,7 +69,7 @@ export function agentRoutes(db: DatabaseSync, mode: Bootstrap["mode"]) {
         "/workspace?scope=active|inbox&limit=50&offset=0",
         "/items/:id?scope=pending",
         "/items/resolve?name=TITLE_OR_PATH",
-        "/records?scope=active|inbox|home|trash&q=&item=UUID&from=YYYY-MM-DD&to=YYYY-MM-DD&limit=30&offset=0",
+        "/records?scope=active|inbox|home|archived|all|trash&q=&item=UUID&from=YYYY-MM-DD&to=YYYY-MM-DD&limit=30&offset=0",
         "/records/:id?scope=pending",
         "/search?q=&type=item|record|all&scope=active|history|trash|pending&offset=0",
         "/review?days=7|30&from=YYYY-MM-DD&to=YYYY-MM-DD&item=UUID&full=true",

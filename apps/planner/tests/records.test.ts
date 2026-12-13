@@ -12,7 +12,7 @@ import {
   versionOf,
 } from "../server/db.ts";
 import { digest, exportJson, importJson } from "../server/export.ts";
-import { getRecord, recordPage } from "../server/records.ts";
+import { getRecord, inboxRecordCount, recordPage } from "../server/records.ts";
 import {
   overviewMarkdown,
   workspaceContext,
@@ -210,5 +210,47 @@ test("T06 — record filtering preserves Unicode and workspace date boundaries",
     ),
     [occurred, late],
   );
+  db.close();
+});
+
+test("Archiving suspends reminders and inbox membership without losing links", () => {
+  const { db, create, send } = scenario();
+  const id = randomUUID();
+  const itemId = create("阅读");
+  const links = [{ itemId, role: "related" as const }];
+  send({
+    kind: "recordCreate",
+    id,
+    body: "讨论笔记",
+    triaged: false,
+    remindOnHome: true,
+    links,
+  });
+  const archive = (archived: boolean) =>
+    send({
+      kind: "recordUpdate",
+      id,
+      fields: { archived },
+      base: { archived: !archived },
+    });
+  archive(true);
+  for (const scope of ["active", "inbox", "home", "trash"] as const)
+    assert.equal(recordPage(db, { scope }).total, 0);
+  assert.equal(inboxRecordCount(db), 0);
+  assert.equal(
+    recordPage(db, { scope: "archived", query: "笔记", itemId }).rows[0].id,
+    id,
+  );
+  assert.deepEqual(
+    recordPage(db, { scope: "all", itemId }).rows[0].links,
+    links,
+  );
+  send({ kind: "recordTrash", id });
+  assert.equal(recordPage(db, { scope: "archived" }).total, 0);
+  send({ kind: "recordRestore", id });
+  assert.equal(getRecord(db, id)?.archived, true);
+  archive(false);
+  assert.equal(inboxRecordCount(db), 1);
+  assert.equal(recordPage(db, { scope: "home" }).rows[0].body, "讨论笔记");
   db.close();
 });

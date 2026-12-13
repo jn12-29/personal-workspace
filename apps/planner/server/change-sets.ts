@@ -1158,6 +1158,7 @@ function difference(db: DatabaseSync, log: MutationLog): ChangeDifference[] {
         fields.push({ field, before: value(a), after: value(b) });
     };
     add("正文", before?.body, after?.body);
+    if (before && after) add("封存", before.archived, after.archived);
     add("首页提醒", before?.remindOnHome, after?.remindOnHome);
     const status = (record: PlannerRecord | null) =>
       record

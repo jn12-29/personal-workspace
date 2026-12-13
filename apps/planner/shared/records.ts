@@ -31,6 +31,7 @@ const period = z
   .strictObject({ from: day, to: day })
   .refine(({ from, to }) => from <= to);
 const fields = z.strictObject({
+  archived: z.boolean().optional(),
   body: recordText.optional(),
   occurredOn: day.nullable().optional(),
   triaged: z.boolean().optional(),
@@ -42,6 +43,7 @@ export const recordSchema = z.strictObject({
   body: recordText,
   occurredOn: day.nullable(),
   triaged: z.boolean(),
+  archived: z.boolean().default(false),
   remindOnHome: z.boolean().default(false),
   source: z.enum(["user", "agent"]),
   refs: z.array(recordSourceSchema).max(100),
@@ -82,13 +84,22 @@ export const recordCommandSchema = z.union([
 ]);
 export type RecordCommand = z.output<typeof recordCommandSchema>;
 
-export const recordEditable = [
+export const recordContentKeys = [
   "body",
   "occurredOn",
   "triaged",
   "remindOnHome",
   "links",
 ] as const;
-export const recordScopes = ["active", "inbox", "home", "trash"] as const;
+export const recordEditable = [...recordContentKeys, "archived"] as const;
+export type JournalScope = "active" | "inbox" | "archived";
+export const recordScopes = [
+  "active",
+  "archived",
+  "all",
+  "inbox",
+  "home",
+  "trash",
+] as const;
 export const recordScopeSchema = z.enum(recordScopes);
 export type RecordScope = z.output<typeof recordScopeSchema>;

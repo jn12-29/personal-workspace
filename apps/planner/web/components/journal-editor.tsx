@@ -3,7 +3,7 @@ import { Link2, X } from "lucide-react";
 import type { Payload } from "../../shared/commands.ts";
 import { labels, uuid, type Item } from "../../shared/model.ts";
 import {
-  recordEditable,
+  recordContentKeys,
   sameRecordLinks,
   type PlannerRecord,
   type RecordLink,
@@ -11,7 +11,7 @@ import {
 import { workspace } from "../workspace.ts";
 import { BranchFilter, choicePath } from "./branch-filter.tsx";
 
-type Draft = Pick<PlannerRecord, (typeof recordEditable)[number]>;
+type Draft = Pick<PlannerRecord, (typeof recordContentKeys)[number]>;
 
 const emptyRecord: Draft = {
   body: "",
@@ -74,7 +74,7 @@ export function JournalEditor({
     if (record) {
       const base: Partial<typeof fields> = {};
       const changes: Partial<typeof fields> = {};
-      for (const key of recordEditable) {
+      for (const key of recordContentKeys) {
         if (
           key === "links"
             ? sameRecordLinks(fields.links, original.links)
@@ -207,7 +207,7 @@ export function JournalEditor({
                     setDraft({ ...draft, remindOnHome: event.target.checked })
                   }
                 />
-                在首页提醒
+                {record?.archived ? "解除封存后在首页提醒" : "在首页提醒"}
               </label>
             </div>
           </details>

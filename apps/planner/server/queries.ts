@@ -435,6 +435,7 @@ export function review(
   const offset = filter.offset ?? 0;
   const limit = filter.limit ?? 50;
   const records = recordPage(db, {
+    scope: "all",
     bodyLimit: filter.full ? undefined : 1200,
     from: start,
     to: end,

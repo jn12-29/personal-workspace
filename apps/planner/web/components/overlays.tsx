@@ -423,6 +423,11 @@ export function SyncPanel({
       fields.occurredOn === undefined
         ? undefined
         : "发生日期 " + (fields.occurredOn ?? "未设置"),
+      fields.archived === undefined
+        ? undefined
+        : fields.archived
+          ? "封存"
+          : "解除封存",
       fields.triaged === undefined
         ? undefined
         : fields.triaged
