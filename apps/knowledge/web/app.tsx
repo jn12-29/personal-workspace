@@ -88,13 +88,22 @@ export function App({ host }: { host?: Host }) {
     [createParent, setCreateParent] = useState(""),
     [inbox, setInbox] = useState(false);
   const [query, setQuery] = useState(""),
-    [hits, setHits] = useState<Row[]>([]),
-    [message, report] = useState(""),
+    [hits, setHits] = useState<Row[]>(),
+    [composing, setComposing] = useState(false),
+    [message, setMessage] = useState(""),
     [undo, setUndo] = useState(""),
     [history, setHistory] = useState<HistoryRow[]>([]);
+  const report = useCallback((text: string) => {
+    if (text) setUndo("");
+    setMessage(text);
+  }, []);
   const searchBox = useRef<HTMLInputElement>(null);
+  const keyword = query.trim();
+  const generation = useRef(0);
   const refresh = useCallback(async () => {
+    const current = ++generation.current;
     const data = await request<Workspace>("/workspace");
+    if (current !== generation.current) return data;
     setW(data);
     host?.changed(data);
     return data;
@@ -144,36 +153,38 @@ export function App({ host }: { host?: Host }) {
     };
   }, [refresh, host?.visible, host?.active]);
   useEffect(() => {
-    if (!id || !w) return;
-    let active = true;
-    request<Detail>("/context?q=" + encodeURIComponent(id))
-      .then((data) => {
-        if (active) setD(data);
-      })
-      .catch((e) => {
-        if (active) report(e.message);
-      });
-    return () => {
-      active = false;
-    };
-  }, [id, w]);
-  useEffect(() => {
-    if (!query.trim()) {
-      setHits([]);
-      return;
-    }
+    if (!id || !w || settings) return;
     const c = new AbortController();
-    request<Row[]>(
-      "/search?q=" + encodeURIComponent(query),
-      undefined,
-      c.signal,
-    )
-      .then(setHits)
+    request<Detail>("/context?q=" + encodeURIComponent(id), undefined, c.signal)
+      .then(setD)
       .catch((e) => {
         if (!c.signal.aborted) report(e.message);
       });
     return () => c.abort();
-  }, [query, w?.revision]);
+  }, [id, w?.epoch, w?.revision, settings]);
+  useEffect(() => {
+    setHits(undefined);
+    if (!keyword || composing) return;
+    const c = new AbortController();
+    const timer = window.setTimeout(() => {
+      request<Row[]>(
+        "/search?q=" + encodeURIComponent(keyword),
+        undefined,
+        c.signal,
+      )
+        .then(setHits)
+        .catch((e) => {
+          if (!c.signal.aborted) {
+            setHits([]);
+            report(e.message);
+          }
+        });
+    }, 150);
+    return () => {
+      clearTimeout(timer);
+      c.abort();
+    };
+  }, [keyword, composing, w?.epoch, w?.revision]);
   useEffect(() => {
     if (modal === "操作历史")
       request<HistoryRow[]>("/history")
@@ -203,7 +214,7 @@ export function App({ host }: { host?: Host }) {
     if (!preview) {
       await refresh();
       setUndo(result.undoId ?? "");
-      report("已保存更改");
+      setMessage("已保存更改");
     }
     return result;
   };
@@ -297,6 +308,15 @@ export function App({ host }: { host?: Host }) {
           placeholder="搜索知识库"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          onCompositionStart={() => setComposing(true)}
+          onCompositionEnd={() => setComposing(false)}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "Enter" && hits?.length) {
+              e.preventDefault();
+              activate(hits[0].id);
+            }
+          }}
         />
         <kbd>⌘ K</kbd>
       </div>
@@ -329,13 +349,15 @@ export function App({ host }: { host?: Host }) {
       <div className="tree-head">
         <span>
           <Layers />
-          {query ? "搜索结果" : "知识树"}
+          {keyword ? "搜索结果" : "知识树"}
         </span>
-        <small>{query ? hits.length : active.length}</small>
+        <small>{keyword ? hits?.length : active.length}</small>
       </div>
       <div className="tree-scroll">
-        {query ? (
-          hits.length ? (
+        {keyword ? (
+          !hits ? (
+            <p role="status">搜索中…</p>
+          ) : hits.length ? (
             hits.map((h) => (
               <button className="hit" key={h.id} onClick={() => activate(h.id)}>
                 <FileText />
@@ -465,7 +487,9 @@ export function App({ host }: { host?: Host }) {
                 <Editor
                   d={detail}
                   apply={apply}
-                  done={() => setEditing("")}
+                  done={() =>
+                    setEditing((current) => (current === id ? "" : current))
+                  }
                   report={report}
                 />
               ) : (

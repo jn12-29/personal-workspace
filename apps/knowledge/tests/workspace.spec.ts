@@ -246,3 +246,105 @@ test("Settings open as a page, edit Agent documents and return to the library", 
   );
   await page.screenshot({ path: info.outputPath("dark-editor.png") });
 });
+
+test("A typing burst preserves the latest draft and saving blocks conflicting edits", async ({
+  s,
+  page,
+}, info) => {
+  await page.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith("knowledge-draft:")) performance.mark("draft-write");
+      write.call(this, key, value);
+    };
+  });
+  await page.goto(s.origin);
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: "新建笔记" })
+    .click();
+  await page.getByLabel("笔记标题").fill("慢网测试");
+  await page.getByRole("button", { name: "创建并编辑" }).click();
+  const body = page.locator(".cm-content");
+  await body.fill(("paragraph text ".repeat(20) + "\n").repeat(200));
+  await body.press("Control+End");
+  const burst = "abcdefghijklmnopqrst";
+  const start = Date.now();
+  if (info.project.name === "mobile") {
+    await page.keyboard.insertText(burst);
+    await expect(body).toContainText(burst);
+  } else await body.pressSequentially(burst);
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  const draft = await page.evaluate(() => {
+    const key = Object.keys(sessionStorage).find((k) =>
+      k.startsWith("knowledge-draft:"),
+    )!;
+    return {
+      writes: performance.getEntriesByName("draft-write").length,
+      body: JSON.parse(sessionStorage.getItem(key)!).body as string,
+    };
+  });
+  console.log(
+    "DRAFT_BURST",
+    info.project.name,
+    Date.now() - start,
+    draft.writes,
+  );
+  expect(draft.body).toContain(burst);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    "**/api/agent/apply",
+    async (route) => {
+      await gate;
+      await route.fulfill({ status: 503 });
+    },
+    { times: 1 },
+  );
+  try {
+    await body.press("Control+s");
+    await expect(page.getByRole("button", { name: "取消编辑" })).toBeDisabled();
+    await expect(body).toHaveAttribute("contenteditable", "false");
+  } finally {
+    release();
+  }
+  await expect(page.getByRole("status")).toContainText("HTTP 503");
+  await expect(
+    page.getByRole("button", { name: "撤销", exact: true }),
+  ).toHaveCount(0);
+  await expect(body).toHaveAttribute("contenteditable", "true");
+  await expect(body).toContainText(burst);
+  await page.getByRole("button", { name: "保存笔记" }).click();
+  await expect(page.locator(".markdown")).toContainText(burst);
+  expect(
+    await page.evaluate(() =>
+      Object.keys(sessionStorage).some((k) => k.startsWith("knowledge-draft:")),
+    ),
+  ).toBe(false);
+});
+
+test("Search waits for composition and ignores cleared results", async ({
+  page,
+  s,
+}, info) => {
+  const queries: string[] = [];
+  page.on("request", (r) => {
+    const url = new URL(r.url());
+    if (url.pathname === "/api/agent/search")
+      queries.push(url.searchParams.get("q")!);
+  });
+  await page.goto(s.origin);
+  if (info.project.name === "mobile")
+    await page.getByRole("button", { name: "打开导航" }).tap();
+  const box = page.getByRole("textbox", { name: "搜索知识库" });
+  await box.dispatchEvent("compositionstart");
+  await box.fill("zhishi");
+  await box.fill("知识");
+  await box.dispatchEvent("compositionend");
+  await expect(page.getByText("没有匹配的笔记")).toBeVisible();
+  expect(queries).toEqual(["知识"]);
+  await box.fill("   ");
+  await expect(page.getByText("知识树", { exact: true })).toBeVisible();
+});

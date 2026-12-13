@@ -72,6 +72,7 @@ test("Navigate, edit, link and restore work across apps", async ({
       .toBe(0);
     expect(errors).toEqual([]);
   } finally {
+    await page.context().close();
     await s.stop();
   }
 });
@@ -124,6 +125,28 @@ test("Workspace preferences and Knowledge settings share the current service add
     await press("确认恢复");
     await expect(page.locator(".task")).toContainText("研究计划");
   } finally {
+    await page.context().close();
+    await s.stop();
+  }
+});
+
+test("Recover from a failed origin lookup without losing the requested tab", async ({
+  page,
+}, info) => {
+  const s = await services();
+  try {
+    await page.route("**/origins", (route) => route.fulfill({ status: 503 }), {
+      times: 1,
+    });
+    await page.goto(s.origin + "/#settings");
+    const retry = page.getByRole("button", { name: "重试连接" });
+    if (info.project.name === "mobile") await retry.tap();
+    else await retry.press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "工作区设置" }),
+    ).toBeVisible();
+  } finally {
+    await page.context().close();
     await s.stop();
   }
 });

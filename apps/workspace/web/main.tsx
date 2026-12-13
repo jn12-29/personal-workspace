@@ -45,11 +45,49 @@ import "./styles.css";
 import "../../../packages/ui/theme.css";
 const layoutKey = "workspace-layout",
   accessKey = "workspace-recent";
-const origins = (await fetch("/origins").then((r) => r.json())) as {
-  planner: string;
-  knowledge: string;
-};
-Object.assign(document.documentElement.dataset, origins);
+type Origins = { planner: string; knowledge: string };
+function Startup() {
+  const [origins, setOrigins] = useState<Origins>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/origins", {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+    })
+      .then(async (response) => {
+        if (!response.ok) throw Error(response.statusText);
+        const addresses: Origins = await response.json();
+        Object.assign(document.documentElement.dataset, addresses);
+        setOrigins(addresses);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => controller.abort();
+  }, [attempt]);
+  if (origins) return <Shell origins={origins} />;
+  return (
+    <main className="ws-start" role="status">
+      <h1>Workspace</h1>
+      {failed ? (
+        <>
+          <p>无法读取应用地址，请检查工作区连接。</p>
+          <button
+            onClick={() => {
+              setFailed(false);
+              retry((i) => i + 1);
+            }}
+          >
+            重试连接
+          </button>
+        </>
+      ) : (
+        <p>正在连接工作区…</p>
+      )}
+    </main>
+  );
+}
 const narrow = matchMedia("(max-width: 800px)");
 const planner = plan({ view: "plan" });
 const read = (key: string) => readRoute(key.slice(7));
@@ -74,7 +112,7 @@ function restore(): Layout {
   const key = address();
   return key && key !== layout.current ? select(layout, key) : layout;
 }
-function Shell() {
+function Shell({ origins }: { origins: Origins }) {
   const state = useWorkspace();
   const [layout, set] = useState(restore),
     [small, size] = useState(narrow.matches),
@@ -107,7 +145,9 @@ function Shell() {
   }
   const data = { items: state.items, notes, links, open, manage, openBranch };
   function changed(w: Workspace) {
-    update(w);
+    update((prev) =>
+      prev && prev.epoch === w.epoch && prev.revision > w.revision ? prev : w,
+    );
     fail("");
   }
   function refresh() {
@@ -157,7 +197,7 @@ function Shell() {
   );
   useEffect(() => {
     if (kind !== "knowledge") refresh();
-  }, [current, panel]);
+  }, [kind, panel]);
   function open(key: string, editing = false) {
     editNote(editing ? key : "");
 
@@ -529,4 +569,4 @@ function Shell() {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<Shell />);
+createRoot(document.getElementById("root")!).render(<Startup />);

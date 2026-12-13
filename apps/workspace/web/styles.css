@@ -585,3 +585,21 @@ button:disabled {
 .pane .shell .article-head h1 {
   margin-top: 0;
 }
+.ws-start {
+  max-width: 28rem;
+  margin: 20vh auto 0;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+}
+.ws-start h1 {
+  color: var(--text);
+  font-size: 24px;
+}
+.ws-start button {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+}

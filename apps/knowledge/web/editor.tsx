@@ -1,10 +1,21 @@
-import React, { useMemo, useState, useEffect } from "react";
+import React, {
+  useMemo,
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+} from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { markdown } from "@codemirror/lang-markdown";
 import { EditorView } from "@codemirror/view";
 import type { Action } from "../shared/model.ts";
 import { type Apply, type Detail, upload } from "./client.ts";
 const extensions = [markdown(), EditorView.lineWrapping];
+const basicSetup = {
+  lineNumbers: false,
+  foldGutter: false,
+  highlightActiveLine: false,
+};
 export function Editor({
   d,
   apply,
@@ -55,16 +66,51 @@ export function Editor({
         };
   }, [key]);
   const [draft, setDraft] = useState(original),
-    [busy, setBusy] = useState(false),
+    [operation, setOperation] = useState<"" | "save" | "attach">(""),
     [view, setView] = useState<EditorView>();
-  const update = (fields: Partial<typeof draft>) =>
-    setDraft((current) => {
-      const next = { ...current, ...fields };
-      sessionStorage.setItem(key, JSON.stringify(next));
-      return next;
-    });
+  const busy = !!operation;
+  const latest = useRef(original);
+  const timer = useRef<number | undefined>(undefined);
+  const flush = useCallback(() => {
+    if (timer.current === undefined) return;
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    try {
+      sessionStorage.setItem(key, JSON.stringify(latest.current));
+    } catch {
+      report("浏览器无法暂存草稿，请在离开前保存笔记。");
+    }
+  }, [key, report]);
+  useEffect(() => {
+    const hide = () => {
+      if (document.hidden) flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", hide);
+      flush();
+    };
+  }, [flush]);
+  const update = useCallback(
+    (fields: Partial<typeof draft>) => {
+      latest.current = { ...latest.current, ...fields };
+      setDraft(latest.current);
+      timer.current ??= window.setTimeout(flush, 250);
+    },
+    [flush],
+  );
+  const changeBody = useCallback((body: string) => update({ body }), [update]);
+  function discard() {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    sessionStorage.removeItem(key);
+    done();
+  }
   async function attach(file: File) {
-    setBusy(true);
+    if (busy) return;
+    setOperation("attach");
     try {
       const id = await upload(file),
         text =
@@ -80,24 +126,20 @@ export function Editor({
           changes: { from: selection.from, to: selection.to, insert: text },
           selection: { anchor: selection.from + text.length },
         });
-      setDraft((current) => {
-        const next = {
-          ...current,
-          body: view?.state.doc.toString() ?? current.body + text,
-          assets: [...current.assets, id],
-        };
-        sessionStorage.setItem(key, JSON.stringify(next));
-        return next;
+      update({
+        body: view?.state.doc.toString() ?? latest.current.body + text,
+        assets: [...latest.current.assets, id],
       });
     } catch (e) {
       report((e as Error).message);
     } finally {
-      setBusy(false);
+      setOperation("");
     }
   }
   async function save() {
-    if (busy) return;
-    setBusy(true);
+    if (busy || !draft.title.trim()) return;
+    flush();
+    setOperation("save");
     try {
       if (d.note.version !== draft.version)
         throw Error("笔记已在别处修改。复制草稿后取消编辑，重新读取当前内容。");
@@ -111,21 +153,20 @@ export function Editor({
       if (d.note.body !== draft.body)
         actions.push({ kind: "body", id: d.note.id, value: draft.body });
       if (actions.length) await apply(actions, d);
-      sessionStorage.removeItem(key);
-      done();
+      discard();
     } catch (e) {
       report((e as Error).message);
     } finally {
-      setBusy(false);
+      setOperation("");
     }
   }
   return (
     <section
       className="editor"
       onKeyDown={(e) => {
-        if ((e.metaKey || e.ctrlKey) && e.key === "s") {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
           e.preventDefault();
-          void save();
+          if (!e.nativeEvent.isComposing) void save();
         }
       }}
       onPaste={(e) => {
@@ -141,6 +182,7 @@ export function Editor({
       <label>
         标题
         <input
+          readOnly={busy}
           autoFocus
           value={draft.title}
           onChange={(e) => update({ title: e.target.value })}
@@ -152,13 +194,11 @@ export function Editor({
           value={draft.body}
           extensions={extensions}
           onCreateEditor={setView}
-          basicSetup={{
-            lineNumbers: false,
-            foldGutter: false,
-            highlightActiveLine: false,
-          }}
+          basicSetup={basicSetup}
+          editable={!busy}
+          readOnly={busy}
           minHeight="260px"
-          onChange={(body) => update({ body })}
+          onChange={changeBody}
         />
       </div>
       <div className="actions">
@@ -167,12 +207,13 @@ export function Editor({
           disabled={busy || !draft.title.trim()}
           onClick={save}
         >
-          保存笔记
+          {operation === "save" ? "正在保存…" : "保存笔记"}
         </button>
         <label className="button">
-          添加附件
+          {operation === "attach" ? "上传中…" : "添加附件"}
           <input
             className="sr"
+            disabled={busy}
             type="file"
             onChange={(e) => {
               if (e.target.files?.[0]) void attach(e.target.files[0]);
@@ -181,14 +222,16 @@ export function Editor({
           />
         </label>
         <button
+          disabled={busy}
           onClick={() => {
             if (
-              (draft.title !== d.note.title || draft.body !== d.note.body) &&
+              (draft.title !== d.note.title ||
+                draft.body !== d.note.body ||
+                draft.assets.length > 0) &&
               !confirm("放弃未保存的修改？")
             )
               return;
-            sessionStorage.removeItem(key);
-            done();
+            discard();
           }}
         >
           取消编辑
