@@ -25,6 +25,8 @@ npm run check:update
 
 各应用可加 `-w apps/planner`、`-w apps/knowledge` 或 `-w apps/workspace` 单独执行。独立安装产物在对应的 apps/应用名/release 下。安装到其他设备时使用匹配服务版本的 CLI。公开阅读进程读发布投影，私有数据库、配置和备份仅归对应管理账户使用。
 
+浏览器测试失败时，Verify 会将失败用例的跟踪文件和错误上下文保留 7 天。下载并解压 `playwright-failures` 后，用 `npx playwright show-trace <trace.zip 路径>` 查看操作时间线和网络请求。
+
 ## 工作区配置
 
 Workspace 默认只监听回环地址，从 Planner 和 Knowledge 的回环入口转发私有 API，不连接公开阅读端。使用生产包时，在解压目录运行 `npm ci --omit=dev -w apps/workspace` 和 `npm start -w apps/workspace`。服务入口是 `apps/workspace/server/main.ts`。源码构建使用完整仓库。

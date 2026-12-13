@@ -19,6 +19,7 @@ export async function services() {
   const env = {
     ...process.env,
     KNOWLEDGE_HOME: dir,
+    KNOWLEDGE_PUBLIC_DIR: join(dir, "Public"),
     KNOWLEDGE_PUBLIC_PORT: String(publicPort),
     XDG_CONFIG_HOME: join(dir, "cli"),
   };
