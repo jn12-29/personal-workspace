@@ -75,7 +75,6 @@ test("Combine independent files, restore a single snapshot and rebuild the publi
     execFileSync(process.execPath, ["server/maintenance.ts", ...args], {
       encoding: "utf8",
       env: {
-        ...process.env,
         WORKSPACE_HOME: tmp.directory,
         KNOWLEDGE_PUBLIC_DIR: join(tmp.directory, "Public"),
       },
@@ -111,30 +110,94 @@ test("Combine independent files, restore a single snapshot and rebuild the publi
   );
   knowledge.close();
   const live = run("combine", a, b);
-  const db = openDatabase(live);
+  const published = join(tmp.directory, "Public", "published.sqlite");
+  const db = openStore(live, published);
   assert.deepEqual(plannerHead(db), planning);
   assert.equal(knowledgeHead(db).epoch, epoch);
   assert.deepEqual(settings(db).projectLinks, [target]);
+  const article = randomUUID(),
+    asset = randomUUID(),
+    privateAsset = randomUUID();
+  const write = (store: typeof db, payload: unknown) =>
+    command(store, {
+      commandId: randomUUID(),
+      epoch: knowledgeHead(store).epoch,
+      baseRevision: knowledgeHead(store).revision,
+      payload,
+    });
+  const blob = db.prepare("INSERT INTO blobs VALUES(?,?,?,?)");
+  blob.run(asset, "sample.pdf", "application/pdf", Buffer.from("%PDF-1.4"));
+  blob.run(privateAsset, "private.txt", "text/plain", Buffer.from("Secret"));
+  write(db, {
+    op: "apply",
+    actions: [
+      { kind: "create", id: article, title: "Public", body: "Published body" },
+      { kind: "attachment.add", id: article, asset },
+      { kind: "attachment.add", id: note, asset: privateAsset },
+    ],
+  });
+  write(db, {
+    op: "publish",
+    publication: {
+      kind: "article",
+      id: article,
+      title: "Public",
+      members: [{ id: article, assets: [asset] }],
+    },
+  });
   db.close();
   const snapshot = run("backup");
-  const changed = openDatabase(live);
-  changed.exec("DELETE FROM project_links; DELETE FROM notes");
+  const changed = openStore(live, published);
+  write(changed, { op: "withdraw", id: article });
+  assert.equal(
+    changed.prepare("SELECT count(*) AS n FROM public.articles").get()?.n,
+    0,
+  );
+  assert.equal(
+    changed.prepare("SELECT count(*) AS n FROM public.assets").get()?.n,
+    0,
+  );
+  changed.exec(
+    "DELETE FROM project_links; DELETE FROM notes; DELETE FROM blobs",
+  );
   changed.close();
   run("restore", snapshot);
   const restored = openDatabase(live, true);
   assert.notEqual(plannerHead(restored).epoch, planning.epoch);
   assert.notEqual(knowledgeHead(restored).epoch, epoch);
   assert.deepEqual(settings(restored).projectLinks, [target]);
-  assert.equal(restored.prepare("SELECT id FROM notes").get()?.id, note);
-  restored.close();
-  const reader = openDatabase(
-    join(tmp.directory, "Public", "published.sqlite"),
-    true,
+  assert.equal(
+    restored.prepare("SELECT id FROM notes WHERE id=?").get(note)?.id,
+    note,
   );
   assert.equal(
-    reader.prepare("SELECT count(*) AS n FROM articles").get()?.n,
-    0,
+    restored.prepare("SELECT name FROM blobs WHERE id=?").get(privateAsset)
+      ?.name,
+    "private.txt",
   );
+  restored.close();
+  const reader = openDatabase(published, true);
+  const articles = reader.prepare("SELECT id,data FROM articles").all();
+  assert.deepEqual(
+    articles.map((row) => row.id),
+    [article],
+  );
+  const content = JSON.parse(String(articles[0].data));
+  assert.equal(content.title, "Public");
+  assert.equal(content.body, "Published body\n");
+  assert.deepEqual(content.assets, [asset]);
+  const assets = reader.prepare("SELECT id,name,type,bytes FROM assets").all();
+  assert.deepEqual(
+    assets.map((row) => row.id),
+    [asset],
+  );
+  assert.equal(assets[0].name, "sample.pdf");
+  assert.equal(assets[0].type, "application/pdf");
+  assert.equal(
+    Buffer.from(assets[0].bytes as Uint8Array).toString(),
+    "%PDF-1.4",
+  );
+  assert.throws(() => reader.prepare("SELECT * FROM blobs"), /no such table/);
   assert.throws(() => reader.prepare("SELECT * FROM notes"), /no such table/);
   reader.close();
 });
