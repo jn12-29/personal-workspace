@@ -7,7 +7,7 @@ import type { Bootstrap, HistoryScope } from "../shared/model.ts";
 import { idSchema } from "../shared/commands.ts";
 import { networkDownloadBytes, networkUploadBytes } from "../shared/network.ts";
 import { agentRoutes } from "./agent.ts";
-import { backupDatabase, backupStatus, type Storage } from "./backup.ts";
+import { requestBackup, backupStatus, type Storage } from "./backup.ts";
 import { runCommand } from "./commands.ts";
 import { PlannerError, reject } from "./errors.ts";
 import { exportJson, exportMarkdown } from "./export.ts";
@@ -23,7 +23,7 @@ export function api(
   storage: Storage,
 ) {
   const router = express.Router();
-  let activeBackup: ReturnType<typeof backupDatabase> | null = null;
+  let activeBackup: ReturnType<typeof requestBackup> | null = null;
   let recentBackupError: string | null = null;
 
   router.use((_req, res, next) => {
@@ -114,7 +114,7 @@ export function api(
     res.json({ ...result, lastError: recentBackupError ?? result.lastError });
   });
   router.post("/backup", async (_req, res) => {
-    activeBackup ??= backupDatabase(storage).finally(() => {
+    activeBackup ??= requestBackup(storage).finally(() => {
       activeBackup = null;
     });
     try {

@@ -1,6 +1,6 @@
 # 部署与数据维护
 
-与 Workspace 一起部署时，按[统一网络配置](../../../docs/OPERATIONS.md#统一网络配置)使用 `networkFile` 共享地址、端口和白名单。下文的 `server` 配置适用于独立部署。
+统一安装见[工作区配置](../../../docs/OPERATIONS.md#工作区配置)。下文仅适用于单模块部署。
 
 从 [首次安装](../README.md#在-mac-上开始使用) 完成生产构建。
 
@@ -35,7 +35,7 @@ storage:
 ```
 
 - `bind` 填宿主 Mac 的 Tailscale IPv4，用 `tailscale ip -4` 查看。`allowedIps` 逐条填写允许连接的设备 IP，用 `tailscale status` 查看。使用 MagicDNS 时，在 `server.hostnames` 加入浏览器实际使用的域名。 [Tailscale CLI](https://tailscale.com/docs/reference/tailscale-cli)
-- 如果已在本机使用，`storage.dataDir` 填现有 `planner.sqlite` 所在目录。上面的路径对应默认本机工作区。数据、备份和可选的 `storage.syncDir` 使用仓库外互相独立的绝对目录，数据目录使用本地磁盘。
+- 如果已在本机使用，`storage.dataDir` 填现有 `workspace.sqlite` 所在目录。上面的路径对应默认本机工作区。数据、备份和可选的 `storage.syncDir` 使用仓库外互相独立的绝对目录，数据目录使用本地磁盘。
 
 停止正在运行的实例后，检查配置并启动。若配置保存在其他位置，给两个命令都加上 `-- /absolute/path/to/production.yaml`。
 
@@ -66,40 +66,13 @@ CLI 使用相同的生产地址。 [Personal Agent 接入](AGENT_GUIDE.md)
 
 ## macOS 后台运行
 
-已安装到 `~/Library/LaunchAgents/com.personal-planner.app.plist` 的服务会在该账户登录后启动，由 launchd 在进程退出时重启。服务日志位于 `~/Library/Logs/Personal Planner/`。更新或恢复时，在登录账户下管理该服务。
+Mac mini 使用[统一生产发布](../../../docs/OPERATIONS.md#服务升级)。仅单独安装 Planner 时生成独立系统任务，参数依次为专用非交互账户、受保护 Node、发行根目录、配置和输出 plist。
 
 ```sh
-launchctl print "gui/$(id -u)/com.personal-planner.app"
-launchctl kickstart -k "gui/$(id -u)/com.personal-planner.app"
-launchctl bootout "gui/$(id -u)/com.personal-planner.app"
-launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.personal-planner.app.plist"
+node deploy/macos/launchd.mjs _planner /absolute/bin/node /absolute/current /absolute/config.yaml /absolute/output.plist
 ```
 
-### 系统级服务
-
-需要在账户登录前启动时，使用系统级 LaunchDaemon。同一个工作区只运行一个服务实例。
-
-先完成前台验证并停止前台服务。使用普通 macOS 账户运行安装脚本，脚本会填充 [LaunchDaemon 模板](../deploy/macos/)，并通过 `sudo` 安装到系统域。以下参数使用实际 YAML 和日志目录。
-
-仅在本机使用时，可在 `~/Library/Application Support/Personal Planner/Production/production.yaml` 写入以下配置。数据和备份沿用默认位置。
-
-```yaml
-server:
-  bind: 127.0.0.1
-  port: 5173
-  allowedIps: ["127.0.0.1"]
-  hostnames: ["localhost"]
-```
-
-```sh
-node deploy/macos/launchd.mjs install "/absolute/path/to/production.yaml" "/absolute/path/to/logs"
-sudo launchctl print system/com.personal-planner.app
-sudo launchctl print system/com.personal-planner.backup
-```
-
-App 任务在开机后启动，地址未就绪时由 launchd 重试。若需登录前访问，Tailscale 本身需要能在登录前联网。备份模板为每天 03:00，服务启动和运行期间会检查是否已超过 24 小时。应用访问日志按 UTC 日期轮转，留存 14 天。 [Tailscale macOS 版本](https://tailscale.com/docs/concepts/macos-variants) · [Apple launchd](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html)
-
-用 `sudo launchctl kickstart -k system/com.personal-planner.app` 重启，用 `sudo launchctl bootout system/com.personal-planner.app` 停止。用 `node deploy/macos/launchd.mjs uninstall` 移除两个系统任务。
+模板只生成文件。管理员检查路径与权限后安装到 system 域。运行用户仅读取程序和配置，使用独立的可写数据目录。单模块在启动和运行期间检查是否已超过 24 小时未备份。
 
 ## 备份、恢复和回滚
 
@@ -113,14 +86,14 @@ npm run --silent export -- json > personal-planner.json
 npm run --silent export -- markdown > personal-planner.md
 ```
 
-快照由 SQLite Online Backup API 生成，并在发布时进行完整性校验和 SHA-256 校验。每个快照目录包含 `planner.sqlite` 和 `manifest.json`。默认保留近 30 份快照，并保留每日、每周和每月档位。若配置了 `syncDir`，已验证的完整快照目录会复制过去。把该目录接入百度网盘同步，保留独立本地快照。应用显示本地复制状态，网盘上传状态由网盘客户端确认。 [SQLite Online Backup API](https://www.sqlite.org/backup.html)
+快照由 SQLite Online Backup API 生成，并在发布时进行完整性校验和 SHA-256 校验。每个快照目录包含 `workspace.sqlite` 和 `manifest.json`。默认保留近 30 份快照，并保留每日、每周和每月档位。若配置了 `syncDir`，已验证的完整快照目录会复制过去。把该目录接入百度网盘同步，保留独立本地快照。应用显示本地复制状态，网盘上传状态由网盘客户端确认。 [SQLite Online Backup API](https://www.sqlite.org/backup.html)
 
 ### 完整恢复
 
-1. 停止服务和定时备份。
+1. 停止服务。
 2. 选择一个含 manifest 的快照目录，或一份由本应用导出的完整 JSON。
 3. 在宿主机用部署用户运行恢复命令。若使用自定义 YAML，将它作为最后一个参数。
-4. 启动服务后检查事项数量、历史、重复规则、记录关联、待审批次、选择和人工编辑，再重新启用定时备份。
+4. 启动服务后检查事项数量、历史、重复规则、记录关联、待审批次、选择和人工编辑。
 
 ```sh
 npm run restore -- "/absolute/path/to/planner-snapshot-directory"
@@ -133,7 +106,7 @@ npm start
 
 1. 让已打开的页面完成同步，创建备份并记录快照路径。保留可运行的旧代码、构建和 Node 版本。
 2. 用隔离数据验证目标版本的安装、测试及生产构建。需要升级 schema 时，服务会在迁移前再生成快照。
-3. 切换后用当前版本的生产配置启动服务，并同步安装同一发布版本的 CLI。检查原本机和 Tailnet 地址、工作区及版本。浏览器刷新原地址可继续使用同一来源下的本机草稿。
+3. 按[服务升级](../../../docs/OPERATIONS.md#服务升级)切换并在验收后清理旧版本。切换后用当前版本的生产配置启动服务，并同步安装同一发布版本的 CLI。检查原本机和 Tailnet 地址、工作区及版本。浏览器刷新原地址可继续使用同一来源下的本机草稿。
 4. 推送部署所用提交，核对该提交的 GitHub Verify，通过后发布同版本 GitHub Release 并验证 CLI 下载。
 
 CLI 和服务端的 Agent API 一起更新。升级前保存可恢复的快照，验证数据库迁移后再切换。JSON 导入使用当前导出格式，数据恢复以已验证的 SQLite 快照为准。

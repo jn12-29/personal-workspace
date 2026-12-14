@@ -1,17 +1,25 @@
+import { backlinks, search } from "./queries.ts";
 import express from "express";
-import { request } from "node:http";
+import { once } from "node:events";
+import { join } from "node:path";
+import { installRoutes } from "../../../packages/runtime/install.js";
+import { lockData } from "../../../packages/runtime/lock.ts";
+import { api as plannerApi } from "../../planner/server/api.ts";
+import { startAgent } from "../../planner/server/agent.ts";
+import { api as knowledgeApi, errors } from "../../knowledge/server/api.ts";
+import { publicOrigin, appDir } from "../../knowledge/server/config.ts";
+import { serveAsset } from "../../knowledge/server/assets.ts";
+import { storage, openWorkspace } from "./storage.ts";
 import { fileURLToPath } from "node:url";
 import { privateAccess } from "../../../packages/runtime/access.js";
+import { listenAddresses } from "../../../packages/runtime/config.js";
 import { network } from "./network.ts";
-const services = network();
-const { workspace } = services;
-const {
-  loopbackAddress: bind,
-  port,
-  loopbackProxyOrigin: proxyOrigin,
-} = workspace;
-const planner = services.planner.port,
-  knowledge = services.knowledge.port;
+const workspace = network();
+const { bind, port, loopbackProxyOrigin: proxyOrigin } = workspace;
+process.umask(0o077);
+const unlock = await lockData(storage.dataDir);
+const db = openWorkspace();
+const agent = await startAgent(db, "production", storage.dataDir);
 const app = express();
 app.disable("x-powered-by");
 app.use(privateAccess(workspace));
@@ -22,72 +30,61 @@ app.use((req, res, next) => {
       "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
   });
   if (req.path === "/origins") {
-    const remote = req.headers.host === proxyOrigin?.host;
-    const host = req.socket.localAddress === bind ? bind : req.hostname;
-    const origin = (service: typeof services.planner) =>
-      remote
-        ? service.loopbackProxyOrigin?.origin
-        : "http://" + host + ":" + service.port;
-    res.json({
-      planner: origin(services.planner),
-      knowledge: origin(services.knowledge),
-    });
+    const origin =
+      proxyOrigin && req.headers.host === proxyOrigin.host
+        ? proxyOrigin.origin
+        : "http://" + req.headers.host;
+    res.json({ planner: origin, knowledge: origin + "/knowledge" });
     return;
   }
-  const isNote = req.path.startsWith("/knowledge/api/agent/");
-  const attachment = req.path.startsWith("/a/");
-  if (
-    !isNote &&
-    !attachment &&
-    !req.path.startsWith("/api/") &&
-    !req.path.startsWith("/install/")
-  )
-    return next();
-  const target = isNote || attachment ? knowledge : planner;
-  const headers: Record<string, string> = {
-    origin: "http://" + bind + ":" + target,
-  };
-  for (const name of ["content-type", "content-length", "range"])
-    if (req.headers[name]) headers[name] = String(req.headers[name]);
-  const upstream = request(
-    {
-      hostname: bind,
-      localAddress: bind,
-      port: target,
-      path: isNote ? req.url.slice("/knowledge".length) : req.url,
-      method: req.method,
-      headers,
-    },
-    (response) => {
-      res.status(response.statusCode!);
-      for (const name of [
-        "content-type",
-        "content-length",
-        "content-disposition",
-        "content-range",
-        "accept-ranges",
-      ])
-        if (response.headers[name])
-          res.set(name, String(response.headers[name]));
-      response.pipe(res);
-    },
-  );
-  upstream.on("error", () => {
-    if (!res.headersSent)
-      res.status(502).json({
-        message: "无法连接到" + (target === knowledge ? "知识库" : "规划服务"),
-      });
-    else res.destroy();
-  });
-  res.on("close", () => upstream.destroy());
-  req.pipe(upstream);
+  next();
 });
+const knowledge = express.Router();
+installRoutes(knowledge, appDir, "knowledge");
+knowledge.use("/api/agent", knowledgeApi(db, publicOrigin));
+knowledge.get("/n/:id", (req, res) =>
+  res.redirect("/#knowledge/" + encodeURIComponent(req.params.id)),
+);
+knowledge.get("/", (_req, res) => res.redirect("/#knowledge/"));
+app.use("/knowledge", knowledge);
+app.get("/a/:id", (req, res) => serveAsset(db, "blobs", req.params.id, res));
+app.use(errors);
+app.get("/pdf/:id", (_req, res) =>
+  res.sendFile(join(appDir, "dist/index.html")),
+);
+app.use("/pdfjs", express.static(join(appDir, "dist/pdfjs")));
+installRoutes(
+  app,
+  fileURLToPath(new URL("../../planner/", import.meta.url)),
+  "planner",
+);
+app.get("/api/projects/by-note/:note", (req, res) => {
+  res.json(backlinks(db, req.params.note));
+});
+app.get("/api/search/workspace", (req, res) => {
+  const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
+  res.json(q ? search(db, q) : []);
+});
+app.use("/api", plannerApi(db, "production", storage));
 app.use(
   express.static(fileURLToPath(new URL("../dist/", import.meta.url)), {
     cacheControl: false,
   }),
 );
-for (const address of new Set([bind, workspace.bind]))
-  app.listen(port, address, () =>
-    console.log("Workspace http://" + address + ":" + port),
+app.use("/assets", express.static(join(appDir, "dist/assets")));
+const listeners = listenAddresses(workspace).map((address) =>
+  app.listen(port, address),
+);
+await Promise.all(listeners.map((listener) => once(listener, "listening")));
+console.log("Workspace http://" + bind + ":" + port);
+async function stop() {
+  await Promise.all(
+    [...listeners, agent].map(
+      (server) => new Promise<void>((done) => server.close(() => done())),
+    ),
   );
+  db.close();
+  await unlock();
+}
+process.once("SIGTERM", stop);
+process.once("SIGINT", stop);

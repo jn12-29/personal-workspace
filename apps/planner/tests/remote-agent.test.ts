@@ -316,7 +316,7 @@ test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the brows
       original,
     );
     const journal = scenario(
-      openDatabase(join(storage.dataDir, "planner.sqlite")),
+      openDatabase(join(storage.dataDir, "workspace.sqlite")),
     );
     const completed = journal.create("复现实验", { parentId: item.id });
     const cancelled = journal.create("取消旧对照", { parentId: item.id });

@@ -1,8 +1,8 @@
 # Personal Workspace 产品规格
 
-Workspace 在一个页面组合 Planner 和 Knowledge 的 React 组件。两个私有应用保留独立的 Web 入口、CLI、端口、SQLite、配置、备份、历史和候选区。公开阅读进程只读 Knowledge 显式发布的内容。外部 Agent 通过两个应用的 CLI 工作。
+Workspace 默认以一个私有进程、一个端口和一个 `workspace.sqlite` 运行 Planner 与 Knowledge。两个模块各自维护历史、候选区和 CLI，也能单独安装。公开阅读端只读显式发布的投影。
 
-统一部署时，三个私有入口共享回环地址、Tailnet 白名单、服务端口和代理来源配置。初始化自动为未指定端口的服务选择空闲端口并保存。工作区始终通过回环转发，独立打开应用时沿用当前访问路径。公开阅读端保持隔离。启动时若应用地址加载失败或超时，工作区提供「重试连接」，重试保留当前页面地址。
+统一入口使用同一份回环、Tailnet 白名单和代理来源配置。独立打开内容时沿用当前来源和页面片段。首页同时搜索活跃事项、未删除的随想和正式笔记，每类最多八条。
 
 ## 导航与布局
 
@@ -18,6 +18,6 @@ Workspace 在一个页面组合 Planner 和 Knowledge 的 React 组件。两个�
 
 项目以 Planner 事项树为准。每个事项可显式关联多个知识节点，一篇笔记也可属于多个项目。关联标识为事项 ID、笔记 ID 和所选直接上级 ID，根归属使用 null。打开时按笔记 ID 定位，在指定归属有效时显示该上级，否则显示当前路径。移动或重命名不改变目标笔记。不可用的目标可以解除关联。解除时只删除关系。
 
-关联通过 Planner 的 settings 命令保存，参与修订、撤销、导出、备份与恢复。工作区不保存另一份业务数据。文献、实验、学习等场景由用户创建普通项目组织。
+关联通过 Planner 的 `settings.link` 命令写入 `project_links`，支持从笔记反查事项，参与修订、撤销和整库备份恢复。文献、实验、学习等场景由用户创建普通项目组织。
 
 [Planner 产品规格](../apps/planner/design/PRODUCT_SPEC.md) · [Knowledge 产品规格](../apps/knowledge/design/PRODUCT_SPEC.md)

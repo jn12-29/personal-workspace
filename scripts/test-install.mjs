@@ -67,13 +67,40 @@ async function verify(app) {
     ]);
     run("npm", ["ci", "--prefer-offline", "--omit=dev", "-w", "apps/" + app]);
     if (app === "workspace") {
+      env.WORKSPACE_HOME = join(root, "workspace");
       env.WORKSPACE_PORT = String(privatePort);
       await start(["server/main.ts"], base);
       assert.match(
         await (await fetch(base)).text(),
         /<title>Workspace<\/title>/,
       );
-      console.log("workspace " + pkg.version + " · standalone shell verified");
+      for (const module of ["planner", "knowledge"]) {
+        const address = base + (module === "knowledge" ? "/knowledge" : "");
+        run("npm", [
+          "install",
+          "-g",
+          "--prefix",
+          prefix,
+          join(source, "apps", module, "release", module + "-cli.tgz"),
+        ]);
+        const cli = join(prefix, "bin", module);
+        run(cli, ["config", "--server", address]);
+        assert.ok(JSON.parse(run(cli, ["doctor", "--json"])).serverVersion);
+        if (module === "knowledge")
+          assert.equal(
+            JSON.parse(run(cli, ["capture", "统一安装", "--json"])).notes[0]
+              .title,
+            "统一安装",
+          );
+      }
+      run("npm", ["run", "agent", "-w", "apps/workspace", "--", "describe"]);
+      await start(["server/reader.ts"], reader);
+      assert.equal((await fetch(reader + "/api/agent/describe")).status, 404);
+      console.log(
+        "workspace " +
+          pkg.version +
+          " · integrated server and both CLIs verified",
+      );
       return;
     }
     run("npm", [

@@ -205,7 +205,7 @@ export function command(db: DatabaseSync, input: unknown, preview = false) {
         notes: journal.notes.map((d) => d.after ?? { id: d.id, removed: true }),
         changes: journal.changes.map((d) => d.after),
       };
-      db.prepare("UPDATE meta SET revision=?").run(v);
+      db.prepare("UPDATE knowledge_meta SET revision=?").run(v);
       db.prepare("INSERT INTO commands VALUES(?,?,?)").run(
         e.commandId,
         JSON.stringify(e),

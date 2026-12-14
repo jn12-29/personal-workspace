@@ -1,25 +1,23 @@
+import { readFileSync } from "node:fs";
+import { isAbsolute } from "node:path";
+import { parse } from "yaml";
 import {
   defaultPorts,
-  loadNetwork,
-  networkSettings,
+  serverSettings,
 } from "../../../packages/runtime/config.js";
 export function network(env = process.env) {
-  if (env.WORKSPACE_NETWORK) return loadNetwork(env.WORKSPACE_NETWORK);
-  const ports = Object.fromEntries(
-    Object.entries(defaultPorts).map(([name, port]) => [
-      name,
-      Number(env[name.toUpperCase() + "_PORT"] ?? port),
-    ]),
-  );
-  const origins = Object.fromEntries(
-    Object.keys(defaultPorts).map((name) => [
-      name,
-      env[name.toUpperCase() + "_ORIGIN"] || undefined,
-    ]),
-  );
-  return networkSettings({
-    loopbackAddress: env.WORKSPACE_LOOPBACK,
-    ports,
-    origins,
+  if (env.WORKSPACE_NETWORK) {
+    if (!isAbsolute(env.WORKSPACE_NETWORK))
+      throw Error("Specify an absolute network file");
+    return serverSettings(parse(readFileSync(env.WORKSPACE_NETWORK, "utf8")));
+  }
+  const bind = env.WORKSPACE_LOOPBACK ?? "127.0.0.1";
+  return serverSettings({
+    bind,
+    loopbackAddress: bind,
+    port: Number(env.WORKSPACE_PORT ?? defaultPorts.workspace),
+    allowedIps: [bind],
+    hostnames: ["localhost"],
+    loopbackProxyOrigin: env.WORKSPACE_ORIGIN || undefined,
   });
 }

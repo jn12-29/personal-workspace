@@ -251,7 +251,7 @@ test("Online SQLite backup restores note, attachment bytes, agent document, pend
       backupDir: join(dir, "backup"),
     };
     await mkdir(cfg.dataDir);
-    const file = join(cfg.dataDir, "knowledge.sqlite"),
+    const file = join(cfg.dataDir, "workspace.sqlite"),
       pub = join(dir, "published.sqlite");
     const db = openStore(file, pub);
     const run = (payload: unknown) =>
@@ -299,7 +299,7 @@ test("Online SQLite backup restores note, attachment bytes, agent document, pend
     const published = join(dir, "restored-public.sqlite");
     await restore(dest, fileBackup, published);
     const restored = openStore(
-      join(dest.dataDir, "knowledge.sqlite"),
+      join(dest.dataDir, "workspace.sqlite"),
       published,
     );
     try {

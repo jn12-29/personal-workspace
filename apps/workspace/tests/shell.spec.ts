@@ -48,6 +48,15 @@ test("Navigate, edit, link and restore work across apps", async ({
             .settings.projectLinks?.length,
       )
       .toBe(1);
+    const link = (
+      await (await page.request.get(s.origin + "/api/bootstrap")).json()
+    ).settings.projectLinks[0];
+    const reverse = await page.request.get(
+      s.origin + "/api/projects/by-note/" + link.note,
+    );
+    expect(await reverse.json()).toEqual([
+      { project: s.pid, parent: null, title: "研究计划" },
+    ]);
     if (mobile) await button("项目").tap();
     else await button("项目").click();
     await page.locator(".projects .node").getByText("实验设计").click();
@@ -307,6 +316,27 @@ test("Reorder tabs without navigating or closing them", async ({
     await expect(page).toHaveURL(/#settings/);
     await page.reload();
     await expect(labels).toHaveText(["工作区设置", "首页"]);
+  } finally {
+    await page.context().close();
+    await s.stop();
+  }
+});
+
+test("Workspace search opens the selected record from a shared database", async ({
+  page,
+}) => {
+  const s = await services();
+  try {
+    await page.goto(s.origin);
+    const input = page.getByRole("searchbox", { name: "搜索工作区" });
+    await input.fill("研究计划");
+    await expect(
+      page.getByRole("button", { name: "事项 研究计划", exact: true }),
+    ).toBeVisible();
+    await input.fill("文献讨论");
+    await page.getByRole("button", { name: "随想 文献讨论要点" }).click();
+    await expect(page).toHaveURL(/record=/);
+    await expect(page.locator(".pane:visible")).toContainText("文献讨论要点");
   } finally {
     await page.context().close();
     await s.stop();

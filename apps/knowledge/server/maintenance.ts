@@ -1,3 +1,4 @@
+import { databaseFile } from "../../../packages/runtime/workspace.js";
 import { DatabaseSync, backup } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { join, resolve } from "node:path";
@@ -9,7 +10,7 @@ type Storage = { dataDir: string; backupDir: string };
 function verify(db: DatabaseSync) {
   if (
     db.prepare("PRAGMA integrity_check").get()?.integrity_check !== "ok" ||
-    !db.prepare("SELECT epoch FROM meta").get()
+    !db.prepare("SELECT epoch FROM knowledge_meta").get()
   )
     throw Error("Invalid Knowledge snapshot");
   db.prepare("SELECT id FROM releases LIMIT 1").get();
@@ -25,7 +26,7 @@ export async function snapshot(c: Storage) {
       randomUUID().slice(0, 8) +
       ".sqlite",
   );
-  const db = new DatabaseSync(join(c.dataDir, "knowledge.sqlite"), {
+  const db = new DatabaseSync(join(c.dataDir, databaseFile), {
     readOnly: true,
   });
   try {
@@ -45,7 +46,7 @@ export async function snapshot(c: Storage) {
 }
 export async function restore(c: Storage, file: string, projection: string) {
   const unlock = await lockData(c.dataDir),
-    target = join(c.dataDir, "knowledge.sqlite");
+    target = join(c.dataDir, databaseFile);
   try {
     if (resolve(target) === resolve(file)) throw Error("Choose a backup file");
     const src = new DatabaseSync(file, { readOnly: true });
@@ -62,28 +63,11 @@ export async function restore(c: Storage, file: string, projection: string) {
     try {
       db.prepare("ATTACH DATABASE ? AS snapshot").run(resolve(file));
       transaction(db, () => {
-        for (const table of [
-          "meta",
-          "notes",
-          "revisions",
-          "commands",
-          "history",
-          "changes",
-          "blobs",
-          "documents",
-          "releases",
-        ])
-          db.exec(
-            "DELETE FROM main." +
-              table +
-              "; INSERT INTO main." +
-              table +
-              " SELECT * FROM snapshot." +
-              table,
-          );
-        db.prepare("UPDATE meta SET epoch=?").run(randomUUID());
-        db.exec("DELETE FROM search");
-        for (const n of allNotes(db).values()) indexNote(db, n);
+        copyKnowledge(db);
+        db.exec(
+          "DELETE FROM knowledge_meta; INSERT INTO knowledge_meta SELECT * FROM snapshot.knowledge_meta",
+        );
+        db.prepare("UPDATE knowledge_meta SET epoch=?").run(randomUUID());
         rebuildPublic(db);
       });
     } finally {
@@ -94,4 +78,27 @@ export async function restore(c: Storage, file: string, projection: string) {
   } finally {
     await unlock();
   }
+}
+
+export function copyKnowledge(db: DatabaseSync) {
+  for (const table of [
+    "notes",
+    "revisions",
+    "commands",
+    "history",
+    "changes",
+    "blobs",
+    "documents",
+    "releases",
+  ])
+    db.exec(
+      "DELETE FROM main." +
+        table +
+        "; INSERT INTO main." +
+        table +
+        " SELECT * FROM snapshot." +
+        table,
+    );
+  db.exec("DELETE FROM search");
+  for (const n of allNotes(db).values()) indexNote(db, n);
 }

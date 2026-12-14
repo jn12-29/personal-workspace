@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
@@ -21,6 +22,7 @@ const migrations = [
   new URL("./migrations/005-agent-documents.sql", import.meta.url),
   new URL("./migrations/006-change-overlay.sql", import.meta.url),
   new URL("./migrations/007-record-archive.sql", import.meta.url),
+  new URL("./migrations/008-project-links.sql", import.meta.url),
 ];
 export const schemaVersion = migrations.length;
 export const timeout = 5_000;
@@ -73,18 +75,36 @@ export function head(db: DatabaseSync): Head {
 }
 
 export function settings(db: DatabaseSync): WorkspaceSettings {
-  return JSON.parse(
-    String(
-      db.prepare("SELECT value FROM workspace_settings WHERE id = 1").get()!
-        .value,
-    ),
-  );
+  const row = db
+    .prepare("SELECT value FROM workspace_settings WHERE id=1")
+    .get()!;
+  const projectLinks = db
+    .prepare("SELECT project,note,parent FROM project_links ORDER BY rowid")
+    .all()
+    .map(({ project, note, parent }) => ({
+      project: String(project),
+      note: String(note),
+      parent: parent === null ? null : String(parent),
+    }));
+  return { ...JSON.parse(String(row.value)), projectLinks };
 }
 
-export function putSettings(db: DatabaseSync, value: WorkspaceSettings): void {
+export function putSettings(
+  db: DatabaseSync,
+  value: WorkspaceSettings,
+  before: WorkspaceSettings = settings(db),
+): void {
+  const { projectLinks = [], ...preferences } = value;
   db.prepare("UPDATE workspace_settings SET value = ? WHERE id = 1").run(
-    JSON.stringify(value),
+    JSON.stringify(preferences),
   );
+  if (isDeepStrictEqual(before.projectLinks, projectLinks)) return;
+  db.exec("DELETE FROM project_links");
+  const insert = db.prepare(
+    "INSERT INTO project_links(project,note,parent) VALUES(?,?,?)",
+  );
+  for (const { project, note, parent } of projectLinks)
+    insert.run(project, note, parent);
 }
 
 export function getItem(db: DatabaseSync, id: string): Item | null {

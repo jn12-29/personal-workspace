@@ -1,6 +1,8 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import {
+  chmod,
   access,
   cp,
   link,
@@ -32,6 +34,8 @@ import { importJson } from "./export.ts";
 export interface Storage {
   dataDir: string;
   backupDir: string;
+  statusFile?: string;
+  requestFile?: string;
   syncDir?: string;
   retention?: { daily: number; weekly: number; monthly: number };
 }
@@ -41,9 +45,9 @@ const emptyStatus: BackupStatus = {
   lastError: null,
   copiedAt: null,
 };
-const namePrefix = "planner-";
+const namePrefix = "workspace-";
 const statusFile = (storage: Storage) =>
-  join(storage.dataDir, "backup-status.json");
+  storage.statusFile ?? join(storage.dataDir, "backup-status.json");
 const manifestSchema = z.strictObject({
   format: z.literal("xu.sqlite"),
   version: z.literal(1),
@@ -72,6 +76,7 @@ async function saveStatus(storage: Storage, value: BackupStatus) {
   const temporary = statusFile(storage) + "." + randomUUID();
   try {
     await writeFile(temporary, JSON.stringify(value), { mode: 0o600 });
+    if (storage.statusFile) await chmod(temporary, 0o644);
     await rename(temporary, statusFile(storage));
   } finally {
     await rm(temporary, { force: true });
@@ -167,6 +172,24 @@ async function copySnapshot(path: string, syncDir: string) {
 const issue = (error: unknown) =>
   (error as NodeJS.ErrnoException).code ?? "BACKUP_FAILED";
 
+// launchd watches a fixed file. The application cannot choose a source,
+// destination or retention policy, and never opens the backup archive.
+export async function requestBackup(storage: Storage) {
+  if (!storage.requestFile) return backupDatabase(storage);
+  const before = await stat(statusFile(storage)).catch(() => null);
+  await writeFile(storage.requestFile, "backup");
+  for (let i = 0; i < 120; i++) {
+    await delay(250);
+    const current = await stat(statusFile(storage)).catch(() => null);
+    if (current && current.ino !== before?.ino) {
+      const result = await backupStatus(storage);
+      if (result.lastError) throw Error("Backup failed");
+      return result;
+    }
+  }
+  throw Error("Backup worker did not respond");
+}
+
 export async function backupDatabase(
   storage: Storage,
   reason: Reason = "manual",
@@ -226,7 +249,7 @@ export async function backupDatabase(
 export async function restoreDatabase(
   storage: Storage,
   input: string,
-  { preserveSchema = false } = {},
+  { preserveSchema = false, workspace = false } = {},
 ) {
   const release = await lockData(storage.dataDir);
   const directory = await mkdtemp(join(storage.dataDir, ".restore-")).catch(
@@ -255,6 +278,14 @@ export async function restoreDatabase(
           db.prepare("UPDATE meta SET epoch = ? WHERE id = 1").run(
             randomUUID(),
           );
+        if (workspace) {
+          if (
+            db.prepare("SELECT schema_version FROM knowledge_meta").get()
+              ?.schema_version !== 1
+          )
+            throw Error("Expected a Workspace snapshot");
+          db.prepare("UPDATE knowledge_meta SET epoch=?").run(randomUUID());
+        }
         if (versionOf(db) >= 6)
           db.exec(
             "UPDATE change_sets SET data=json_set(data,'$.file.epoch',(SELECT epoch FROM meta)) WHERE state='open'",
@@ -285,9 +316,16 @@ export async function restoreDatabase(
     );
     let previousPath: string | null = null;
     if (exists) {
-      await backupDatabase(storage, "pre-restore");
       const original = openDatabase(live);
       try {
+        if (
+          !workspace &&
+          original
+            .prepare("SELECT 1 FROM sqlite_schema WHERE name='knowledge_meta'")
+            .get()
+        )
+          throw Error("Use Workspace restore for a shared database");
+        await backupDatabase(storage, "pre-restore");
         original.exec(
           "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE;",
         );

@@ -144,7 +144,7 @@ export class Mutation {
 
   setPreferences(after: WorkspaceSettings) {
     const before = settings(this.db);
-    putSettings(this.db, after);
+    putSettings(this.db, after, before);
     this.settingsChange = {
       before: this.settingsChange?.before ?? before,
       after,

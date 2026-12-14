@@ -29,49 +29,48 @@ npm run check:update
 
 ## 工作区配置
 
-Workspace 默认只监听回环地址，从 Planner 和 Knowledge 的回环入口转发私有 API，不连接公开阅读端。使用生产包时，在解压目录运行 `npm ci --omit=dev -w apps/workspace` 和 `npm start -w apps/workspace`。服务入口是 `apps/workspace/server/main.ts`。源码构建使用完整仓库。
+默认安装 Workspace 包即可。源码部署在根目录完整构建后运行 `npm start`。仅安装单模块时选用对应服务包和独立配置，表中的 5173 和 5183 仅供单模块使用。计划从单模块扩展时，首次启动前为两种模式设置相同的绝对路径 `WORKSPACE_HOME`，省略单模块存储覆盖项。先停单模块再启动 Workspace，同一数据目录只运行一个私有服务。
 
-开发时先启动两个应用的开发实例，再构建工作区并运行：
-
-```sh
-WORKSPACE_PORT=5194 PLANNER_PORT=5174 KNOWLEDGE_PORT=5185 npm start -w apps/workspace
-```
-
-### 统一网络配置
-
-三个私有服务共用仓库外的网络文件。首次安装时，在根目录运行以下命令。输出文件不会覆盖现有配置。
-
-```sh
-export WORKSPACE_NETWORK="$HOME/Library/Application Support/Personal Workspace/network.yaml"
-mkdir -p "$(dirname "$WORKSPACE_NETWORK")"
-node scripts/init-network.mjs "$WORKSPACE_NETWORK" /absolute/network-input.yaml
-```
-
-省略输入文件时仅配置本机回环。需要 Tailnet 时，在输入文件中填入本机的 Tailscale IPv4 和获准设备的精确地址。若要从宿主机检查自己的 Tailnet 地址，也要把它加入白名单。下面的地址和域名仅为示例。
+`WORKSPACE_HOME` 默认为 `~/Library/Application Support/Personal Workspace`。私库位于 `Data/workspace.sqlite`，快照位于 `Backups`。仅使用本机时默认监听 127.0.0.1 的 5193，可用 `WORKSPACE_PORT` 修改。需要私网和反代时将 `WORKSPACE_NETWORK` 设为仓库外 YAML 文件的绝对路径。按实际设备和域名填写。
 
 ```yaml
-loopbackAddress: 127.0.0.1
 bind: 100.64.0.1
+loopback: true
 allowedIps: [100.64.0.1, 100.64.0.2]
 hostnames: []
-ports:
-  planner: 5173
-  knowledge: 5183
-  workspace: 5193
-origins:
-  planner: https://planner.example.com
-  knowledge: https://knowledge.example.com
-  workspace: https://workspace.example.com
+port: 5193
+loopbackProxyOrigin: https://workspace.example.com
 ```
 
-- `loopbackAddress` 可指定本机已配置的 IPv4 回环地址。省略 `bind` 时只监听回环。配置 Tailnet 后同时监听两个地址，两个入口按接收连接的网卡地址分别校验客户端、Host 和写请求 Origin。
-- 已指定的端口保持不变。删去需要自动分配的端口项，初始化命令会在回环与 Tailnet 上从默认值向上查找空闲端口，并将结果保存到输出文件。重启直接使用已保存的值。端口冲突时修改配置，并同步 CLI、Tunnel 和访问链接。
-- 在 Planner 和 Knowledge 各自的 production.yaml 中以 `networkFile: /absolute/network.yaml` 替换整个 `server` 段，保留各自的存储及 Agent 配置。在 Workspace 的启动环境和检查命令中设置 `WORKSPACE_NETWORK` 指向同一文件。修改后重启三个私有服务。独立实例仍可单独配置 `server`，包括直接 TLS。
-- 没有公网入口时省略 `origins`。公网域名必须由 Access 保护，工作区授权范围应同时适用于两个私有应用。Tunnel 保留 Host 并转发到各自的回环端口。Workspace 只向对应回环服务传递内容、大小和范围请求头，并设置本机 Origin。CLI 继续使用各应用的独立入口。公开阅读端单独配置。
+Planner CLI 指向工作区根地址，Knowledge CLI 指向同源的 `/knowledge`。本机 Planner Agent 使用 `npm run agent -w apps/workspace -- describe`。
+
+公开阅读端按需用 `npm run public -w apps/workspace` 单独启动。为写入端和阅读端指定相同的 `KNOWLEDGE_PUBLIC_DIR`（默认 `Public`），写入端另设 `KNOWLEDGE_PUBLIC_ORIGIN`。阅读账户只需读取程序和公开目录的 `published.sqlite`，无需访问私库、配置或快照。
+
+### 合并与恢复
+
+已有两个独立私库时先停写。首次启动前指定空的目标工作区和公开目录。以下命令分别用于一次性合并、在线快照、停机恢复。合并拒绝覆盖目标库。恢复只接受统一快照目录。合并和恢复均从显式发布记录重建公开投影。
+
+```sh
+npm run combine -w apps/workspace -- /absolute/planner.sqlite /absolute/knowledge.sqlite
+npm run backup -w apps/workspace
+npm run restore -w apps/workspace -- /absolute/Backups/workspace-SNAPSHOT
+```
 
 ## 服务升级
 
-升级前创建在线快照，在隔离目录和端口试恢复，检查业务数据、修订及 Agent 查询。停止对应的 launchd 任务，更新服务目录及 CLI，沿用生产配置和数据目录。重新加载服务后，检查本机、Tailnet 和公网入口，运行对应 CLI 的 doctor。回滚时使用与目标版本匹配的快照。
+### Mac mini 生产
+
+统一服务由 system LaunchDaemons 启动。生产发布和权限矩阵见 personal-infrastructure 的 docs/isolation.md。安装目录为 `/Library/Xavium/releases/workspace/current`。Node、依赖、脚本及配置由管理员管理。开发目录和个人家目录不参与启动。
+
+1. 停写并核对隔离恢复结果。普通部署用户完成全量构建、打包和安装测试，执行 `npm run stage -- workspace /absolute/stage/program`。暂存位置仅供部署使用。
+2. 在 personal-infrastructure 仓库执行 `ops/privileged.sh workspace /absolute/stage/program` 以及 `ops/privileged.sh verify`。使用匹配的 CLI 验收两个模块，检查 Reader、Agent、备份和已发布内容。按运维计划恢复任务。
+3. 回退时停写，核对 previous 版本与现有库是否匹配，使用相同发布机制安装。不得覆盖已产生的新数据。
+
+生产使用 `WORKSPACE_HOME` 指向 `/Library/Xavium/state/workspace`。公开目录为 `/Library/Xavium/state/public`。服务经 `WORKSPACE_BACKUP_REQUEST` 请求快照，从 `WORKSPACE_BACKUP_STATUS` 读取结果。独立任务以只读权限访问源库，写入 `WORKSPACE_BACKUPS`。宿主机使用 `workspace-agent describe` 访问 `WORKSPACE_AGENT_SOCKET` 指定的受限 IPC。
+
+### 独立测试环境
+
+`npm run release` 仅管理普通用户可写的独立测试部署。`switch` 准备候选并切换 current，`revert` 恢复原链接，`preview` 和 `accept` 预览与清理版本。使用相同的应用名和根目录参数。测试部署不得指向生产库。
 
 ## 版本与 GitHub Releases
 

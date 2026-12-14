@@ -11,7 +11,10 @@ export const home = resolve(
 const dev = process.env.KNOWLEDGE_ENV === "development";
 export const publicDir = resolve(
   process.env.KNOWLEDGE_PUBLIC_DIR ??
-    join(home, dev ? "Development Public" : "Public"),
+    join(
+      process.env.WORKSPACE_HOME ?? home,
+      dev ? "Development Public" : "Public",
+    ),
 );
 export const publicFile = join(publicDir, "published.sqlite");
 export const publicPort = Number(

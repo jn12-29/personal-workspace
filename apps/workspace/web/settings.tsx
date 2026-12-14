@@ -62,7 +62,7 @@ function Service({
         )}
         <a
           className="button quiet"
-          href={origin}
+          href={origin + (name === "Planner" ? "/#planner?view=plan" : "/")}
           target="_blank"
           rel="noreferrer"
           aria-label={"独立打开 " + name}
@@ -216,7 +216,7 @@ export function Preferences({
                 className="button quiet"
                 onClick={() => open(plan({ view: "settings" }))}
               >
-                备份与导出
+                工作区备份与规划导出
                 <ArrowRight />
               </button>
             </div>

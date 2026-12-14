@@ -233,7 +233,7 @@ export async function startAgent(
   if (
     !privateDir.isDirectory() ||
     privateDir.uid !== owner ||
-    privateDir.mode & 0o077
+    privateDir.mode & (process.env.WORKSPACE_AGENT_SOCKET ? 0o067 : 0o077)
   )
     throw new Error(
       "The Agent socket directory must be private and owned by the service user.",
@@ -259,7 +259,7 @@ export async function startAgent(
   server.listen(path);
   await once(server, "listening");
   try {
-    await chmod(path, 0o600);
+    await chmod(path, process.env.WORKSPACE_AGENT_SOCKET ? 0o660 : 0o600);
   } catch (error) {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     throw error;

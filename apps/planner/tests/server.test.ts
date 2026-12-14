@@ -29,7 +29,7 @@ test("D01 D02 D04 R02 — snapshots during WAL writes, failed copy, verified rep
   const storage = await temporary();
   try {
     await mkdir(storage.dataDir);
-    const live = join(storage.dataDir, "planner.sqlite");
+    const live = join(storage.dataDir, "workspace.sqlite");
     let db = openDatabase(live);
     db.exec("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint=0;");
     const { create, send } = scenario(db);
@@ -73,7 +73,10 @@ test("D01 D02 D04 R02 — snapshots during WAL writes, failed copy, verified rep
       db.exec("ROLLBACK"),
     );
     const initialEpoch = head(db).epoch;
-    const archived = openDatabase(join(original.path, "planner.sqlite"), true);
+    const archived = openDatabase(
+      join(original.path, "workspace.sqlite"),
+      true,
+    );
     integrity(archived);
     assert.equal(getItem(archived, id)!.recurrence!.period, "week");
     assert.equal(getItem(archived, id)!.notes, "");
@@ -218,10 +221,10 @@ test("S03 S04 S05 — HTTP guards, content type, protected files and port collis
     });
     assert.equal(wrongType.status, 415);
     for (const name of [
-      "/planner.sqlite",
+      "/workspace.sqlite",
       "/backup-status.json",
       "/production.yaml",
-      "/..%2Fdata%2Fplanner.sqlite",
+      "/..%2Fdata%2Fworkspace.sqlite",
     ]) {
       assert.equal((await get(name)).status, 404);
     }
@@ -292,7 +295,7 @@ test("D03 — startup snapshots a database before a failed migration", async () 
     const assets = join(storage.directory, "dist");
     await mkdir(assets);
     await writeFile(join(assets, "index.html"), "<title>fixture</title>");
-    const live = join(storage.dataDir, "planner.sqlite");
+    const live = join(storage.dataDir, "workspace.sqlite");
     const db = openDatabase(live);
     db.exec(
       "CREATE TABLE items(original TEXT); INSERT INTO items VALUES ('original');",
@@ -314,7 +317,7 @@ test("D03 — startup snapshots a database before a failed migration", async () 
     );
     const [snapshot] = await readdir(storage.backupDir);
     const archived = openDatabase(
-      join(storage.backupDir, snapshot, "planner.sqlite"),
+      join(storage.backupDir, snapshot, "workspace.sqlite"),
       true,
     );
     assert.equal(versionOf(archived), 0);
@@ -336,7 +339,7 @@ test("D03 — startup snapshots a database before a failed migration", async () 
       join(storage.backupDir, snapshot),
       { preserveSchema: true },
     );
-    const rollback = openDatabase(join(rollbackDir, "planner.sqlite"), true);
+    const rollback = openDatabase(join(rollbackDir, "workspace.sqlite"), true);
     assert.equal(versionOf(rollback), 0);
     assert.equal(
       rollback.prepare("SELECT original FROM items").get()!.original,

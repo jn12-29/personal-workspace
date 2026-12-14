@@ -7,16 +7,11 @@ export { transaction } from "../../../packages/runtime/transaction.ts";
 export function openStore(path: string, projection: string) {
   const db = new DatabaseSync(path, { timeout: 5000 });
   db.exec("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL");
-  const schema = Number(db.prepare("PRAGMA user_version").get()!.user_version);
-  if (schema > 1) {
-    db.close();
-    throw Error("Database requires a newer Knowledge release");
-  }
   db.prepare("ATTACH DATABASE ? AS public").run(projection);
   db.exec(`
-    PRAGMA main.user_version=1;
+
     PRAGMA public.secure_delete=ON;
-    CREATE TABLE IF NOT EXISTS meta(epoch TEXT NOT NULL, revision INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS knowledge_meta(epoch TEXT NOT NULL, revision INTEGER NOT NULL, schema_version INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY,data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS revisions(id TEXT, version INTEGER, data TEXT, PRIMARY KEY(id,version));
     CREATE TABLE IF NOT EXISTS commands(id TEXT PRIMARY KEY,input TEXT,result TEXT);
@@ -30,12 +25,15 @@ export function openStore(path: string, projection: string) {
     CREATE TABLE IF NOT EXISTS public.topics(id TEXT PRIMARY KEY,data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS public.assets(id TEXT PRIMARY KEY,name TEXT,type TEXT,bytes BLOB);
   `);
-  if (!db.prepare("SELECT 1 FROM meta").get())
-    db.prepare("INSERT INTO meta VALUES(?,0)").run(randomUUID());
+  const meta = db.prepare("SELECT schema_version FROM knowledge_meta").get();
+  if (meta && meta.schema_version !== 1)
+    throw Error("Unsupported Knowledge schema");
+  if (!meta)
+    db.prepare("INSERT INTO knowledge_meta VALUES(?,0,1)").run(randomUUID());
   return db;
 }
 export function head(db: DatabaseSync) {
-  return db.prepare("SELECT epoch,revision FROM meta").get() as {
+  return db.prepare("SELECT epoch,revision FROM knowledge_meta").get() as {
     epoch: string;
     revision: number;
   };

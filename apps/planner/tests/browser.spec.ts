@@ -34,7 +34,7 @@ const test = base.extend<{
     const port = await freePort();
     if (large) {
       await mkdir(storage.dataDir);
-      const db = openDatabase(join(storage.dataDir, "planner.sqlite"));
+      const db = openDatabase(join(storage.dataDir, "workspace.sqlite"));
       seed(db, 5_000, 1_000, 10_000);
       db.close();
     }
@@ -508,7 +508,9 @@ test("A10 — editing a waiting item keeps it waiting until explicit completion"
   page,
   host,
 }) => {
-  const fixture = scenario(openDatabase(join(host.dataDir, "planner.sqlite")));
+  const fixture = scenario(
+    openDatabase(join(host.dataDir, "workspace.sqlite")),
+  );
   fixture.send({ kind: "settings", timezone: "Asia/Shanghai" });
   const id = fixture.create("等待对方回复", { attention: "now" });
   fixture.send({ kind: "wait", id });
@@ -990,7 +992,7 @@ test("A16 — trash is loaded on entry and pages whole deletion batches", async 
   host,
 }, testInfo) => {
   const { db, create, send } = scenario(
-    openDatabase(join(host.dataDir, "planner.sqlite")),
+    openDatabase(join(host.dataDir, "workspace.sqlite")),
   );
   for (let index = 0; index < 50; index++) {
     const id = create("删除事项 " + index);
@@ -1482,7 +1484,7 @@ test("D04 — stale browser outbox survives a workspace replacement and asks bef
   await capture(page, "保留的离线草稿");
   await expect(page.getByRole("textbox", { name: "快速记录" })).toHaveValue("");
   await expect(page.getByRole("button", { name: "重试连接" })).toBeVisible();
-  const db = openDatabase(join(host.dataDir, "planner.sqlite"));
+  const db = openDatabase(join(host.dataDir, "workspace.sqlite"));
   db.prepare("UPDATE meta SET epoch = ? WHERE id = 1").run(randomUUID());
   db.close();
   await page.unroute(block);
@@ -1681,7 +1683,7 @@ test("journal — capture, expand and edit a backdated Markdown entry in place",
   host,
   isMobile,
 }) => {
-  const s = scenario(openDatabase(join(host.dataDir, "planner.sqlite")));
+  const s = scenario(openDatabase(join(host.dataDir, "workspace.sqlite")));
   s.send({ kind: "settings", timezone: "Asia/Shanghai" });
   const area = s.create("科研项目");
   const project = s.create("缓存实验", { parentId: area });
@@ -1780,7 +1782,7 @@ test("record dates — month and day folds persist independently", async ({
   host,
 }, testInfo) => {
   const { db, send } = scenario(
-    openDatabase(join(host.dataDir, "planner.sqlite")),
+    openDatabase(join(host.dataDir, "workspace.sqlite")),
   );
   send({ kind: "settings", timezone: "Asia/Shanghai" });
   for (const [body, at] of [
@@ -1841,7 +1843,7 @@ test("A12 — schedule list shows all upcoming dates without gaps", async ({
   const week = addDays(today, 4);
   const far = addDays(today, 72);
   const { db, create, send } = scenario(
-    openDatabase(join(host.dataDir, "planner.sqlite")),
+    openDatabase(join(host.dataDir, "workspace.sqlite")),
   );
   send({ kind: "settings", timezone: "Asia/Shanghai" });
   const project = create("研究计划");
@@ -2386,7 +2388,7 @@ test("T19 — compact timeline removes only empty date columns", async ({
   const first = addDays(today, -2);
   const thirtieth = addDays(first, 29);
   const distant = addDays(today, 65);
-  const database = join(host.dataDir, "planner.sqlite");
+  const database = join(host.dataDir, "workspace.sqlite");
   const initial = scenario(openDatabase(database));
   initial.send({ kind: "settings", timezone: "Asia/Shanghai" });
   const project = initial.create("Z 研究计划", { attention: "now" });
@@ -3042,7 +3044,7 @@ test("Tree opens direct records independently including archived sources", async
   host,
   isMobile,
 }, info) => {
-  const db = openDatabase(join(host.dataDir, "planner.sqlite"));
+  const db = openDatabase(join(host.dataDir, "workspace.sqlite"));
   const { create, send } = scenario(db);
   const itemId = create("精读项目");
   const child = create("实验方法", { parentId: itemId });
@@ -3097,7 +3099,7 @@ test("Tree keeps multiple record lists open and lets a reader rearrange just one
   host,
   isMobile,
 }, info) => {
-  const db = openDatabase(join(host.dataDir, "planner.sqlite"));
+  const db = openDatabase(join(host.dataDir, "workspace.sqlite"));
   const { create, send } = scenario(db);
   const first = create("精读记录"),
     second = create("另一分支");
@@ -3147,7 +3149,7 @@ test("Scroll through linked Markdown without losing earlier records", async ({
   page,
 }) => {
   const { db, create, send } = scenario(
-    openDatabase(join(host.dataDir, "planner.sqlite")),
+    openDatabase(join(host.dataDir, "workspace.sqlite")),
   );
   const itemId = create("连续阅读");
   for (let n = 0; n < 11; n++)

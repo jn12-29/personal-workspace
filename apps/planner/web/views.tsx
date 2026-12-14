@@ -1318,7 +1318,7 @@ export function SettingsView({
         <div className="setting-row">
           <div>
             <strong>导出</strong>
-            <small>JSON 可恢复，Markdown 便于阅读。</small>
+            <small>仅导出规划数据。完整备份请使用 SQLite 快照。</small>
           </div>
           <div className="button-group">
             <a className="button quiet" href="/api/export?format=json">

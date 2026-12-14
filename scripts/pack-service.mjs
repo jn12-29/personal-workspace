@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
@@ -51,12 +52,30 @@ else if (app === "planner")
       (x) => base + "/" + x,
     ),
   );
+const bundled = [];
+if (app === "workspace") {
+  for (const module of ["apps/knowledge", "apps/planner"]) {
+    for (const dir of [
+      "package.json",
+      "server",
+      "shared",
+      "docs/AGENT_GUIDE.md",
+      "cli/agent-workspace",
+    ])
+      entries.push(module + "/" + dir);
+    bundled.push(
+      module + "/release/" + module.slice(5) + "-cli.tgz",
+      module + "/release/SHA256SUMS",
+    );
+  }
+  bundled.push("apps/knowledge/dist", "apps/knowledge/reader-dist");
+}
 const source = execFileSync("git", ["ls-files", "-z", "--", ...entries], {
   cwd: root,
 })
   .toString()
   .split("\0")
-  .filter(Boolean);
+  .filter((name) => name && existsSync(join(root, name)));
 if (
   !source.includes(
     base + "/server/" + (app === "planner" ? "cli.js" : "main.ts"),
@@ -69,6 +88,7 @@ execFileSync(
     "-czf",
     output,
     ...source,
+    ...bundled,
     base + "/dist",
     ...(app === "knowledge" ? [base + "/reader-dist"] : []),
     ...(app === "workspace"

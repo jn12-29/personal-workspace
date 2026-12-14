@@ -29,12 +29,13 @@ export function connectClient(product) {
       !["http:", "https:"].includes(url.protocol) ||
       url.username ||
       url.password ||
-      url.pathname !== "/" ||
+      (url.pathname !== "/" &&
+        !(command === "knowledge" && /^\/knowledge\/?$/.test(url.pathname))) ||
       url.search ||
       url.hash
     )
       usage(`Use a server origin such as http://${prefix}_HOST:PORT.`);
-    return url.origin;
+    return url.origin + url.pathname.replace(/\/$/, "");
   }
 
   const presets = {
@@ -301,7 +302,10 @@ export function connectClient(product) {
             ...authentication?.headers,
             ...(body === undefined
               ? {}
-              : { Origin: origin, "Content-Type": "application/json" }),
+              : {
+                  Origin: new URL(origin).origin,
+                  "Content-Type": "application/json",
+                }),
           },
           body: body === undefined ? undefined : JSON.stringify(body),
           redirect: "manual",

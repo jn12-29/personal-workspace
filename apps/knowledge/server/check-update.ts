@@ -1,3 +1,4 @@
+import { databaseFile } from "../../../packages/runtime/workspace.js";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -51,32 +52,44 @@ if (remote) {
     ]) ?? "未确认",
   );
 }
-const c = config();
-console.log(
-  "生产数据库",
-  existsSync(join(c.dataDir, "knowledge.sqlite")) ? "已创建" : "未创建",
-);
-console.log("公开投影", existsSync(publicFile) ? "已创建" : "未创建");
-const snapshots = existsSync(c.backupDir)
-  ? readdirSync(c.backupDir)
-      .filter((s) => s.endsWith(".sqlite"))
-      .sort()
-  : [];
-console.log("最近备份", snapshots.at(-1) ?? "未发现");
-for (const [name, url] of [
-  [
-    "私有服务",
-    (c.bind === c.loopbackAddress || c.loopback
-      ? "http://" + c.loopbackAddress
-      : (c.tls ? "https://" : "http://") + (c.hostnames[0] ?? c.bind)) +
-      ":" +
-      c.port +
-      "/api/agent/describe",
-  ],
-  ["公开阅读", "http://127.0.0.1:" + publicPort + "/catalog"],
-]) {
-  const status = await fetch(url, { signal: AbortSignal.timeout(2500) })
-    .then((r) => (r.ok ? "已连通" : "HTTP " + r.status))
-    .catch(() => "未连通");
-  console.log(name, status);
+function standalone() {
+  try {
+    return config();
+  } catch (error) {
+    console.warn(
+      "Knowledge 独立部署配置不可用",
+      error instanceof Error ? error.message : "",
+    );
+  }
+}
+const c = standalone();
+if (c) {
+  console.log(
+    "生产数据库",
+    existsSync(join(c.dataDir, databaseFile)) ? "已创建" : "未创建",
+  );
+  console.log("公开投影", existsSync(publicFile) ? "已创建" : "未创建");
+  const snapshots = existsSync(c.backupDir)
+    ? readdirSync(c.backupDir)
+        .filter((s) => s.endsWith(".sqlite"))
+        .sort()
+    : [];
+  console.log("最近备份", snapshots.at(-1) ?? "未发现");
+  for (const [name, url] of [
+    [
+      "私有服务",
+      (c.bind === c.loopbackAddress || c.loopback
+        ? "http://" + c.loopbackAddress
+        : (c.tls ? "https://" : "http://") + (c.hostnames[0] ?? c.bind)) +
+        ":" +
+        c.port +
+        "/api/agent/describe",
+    ],
+    ["公开阅读", "http://127.0.0.1:" + publicPort + "/catalog"],
+  ]) {
+    const status = await fetch(url, { signal: AbortSignal.timeout(2500) })
+      .then((r) => (r.ok ? "已连通" : "HTTP " + r.status))
+      .catch(() => "未连通");
+    console.log(name, status);
+  }
 }

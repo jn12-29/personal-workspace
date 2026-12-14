@@ -54,11 +54,7 @@ async function request(origin, path) {
 
 const version = app.version;
 const tag = "planner-v" + version;
-const versions = [
-  version,
-  lock.packages["apps/planner"].version,
-  cli.version,
-];
+const versions = [version, lock.packages["apps/planner"].version, cli.version];
 const versionStatus = versions.every((candidate) => candidate === version)
   ? `一致 · 应用、锁文件和 CLI ${version}`
   : `需处理 · 应用 ${version}，锁文件 ${versions[1]}，CLI ${cli.version}`;
@@ -252,11 +248,15 @@ async function checkCli() {
     try {
       await stageCli(stage);
       matches = await Promise.all(
-        [...cli.files, "shared/profile.js", "shared/setup.js", "shared/transport.js"].map(
-          async (file) =>
-            (await readFile(join(installed, file))).equals(
-              await readFile(join(stage, file)),
-            ),
+        [
+          ...cli.files,
+          "shared/profile.js",
+          "shared/setup.js",
+          "shared/transport.js",
+        ].map(async (file) =>
+          (await readFile(join(installed, file))).equals(
+            await readFile(join(stage, file)),
+          ),
         ),
       );
     } finally {
@@ -273,17 +273,15 @@ async function checkCli() {
 async function launchdJob() {
   if (process.platform !== "darwin") return null;
   const label = "com.personal-planner.app";
-  for (const domain of ["gui/" + process.getuid(), "system"]) {
-    const job = await command("launchctl", ["print", domain + "/" + label]);
-    if (!job) continue;
-    const args = job
-      .match(/^\s*arguments = \{\n([\s\S]*?)\n\s*\}/m)?.[1]
-      .split("\n")
-      .map((line) => line.trim());
-    const pid = job.match(/^\s*pid = (\d+)$/m)?.[1];
-    return { pid, entry: args?.[1], config: args?.[3] };
-  }
-  return null;
+  const domain = "system";
+  const job = await command("launchctl", ["print", domain + "/" + label]);
+  if (!job) return null;
+  const args = job
+    .match(/^\s*arguments = \{\n([\s\S]*?)\n\s*\}/m)?.[1]
+    .split("\n")
+    .map((line) => line.trim());
+  const pid = job.match(/^\s*pid = (\d+)$/m)?.[1];
+  return { pid, entry: args?.[1], config: args?.[3] };
 }
 
 async function newestSource(paths) {
@@ -317,8 +315,7 @@ async function checkDeployment() {
   let dist;
   let loopback;
   try {
-    const { loadProduction, distDir } =
-      await import("../server/config.js");
+    const { loadProduction, distDir } = await import("../server/config.js");
     config = loadProduction(configPath);
     dist = distDir;
     loopback = config.loopbackAddress;

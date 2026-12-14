@@ -2,16 +2,9 @@
 
 [Workspace](apps/workspace/README.md) 提供统一首页、项目关联、标签页和分屏。Planner 管理事项、日程与随想，Knowledge 支持 Markdown 笔记、多重归属、Agent 审阅及版本化公开发布。
 
-需要 Node.js 24+。在根目录运行 `npm ci`，再运行 `npm run build`。在不同终端分别启动应用。
+需要 Node.js 24+。在仓库根目录依次运行 `npm ci`、`npm run build` 和 `npm start`，打开[工作区](http://127.0.0.1:5193)。默认由一个进程运行 Planner 和 Knowledge，共用 `workspace.sqlite`。已有两个私库时，首次启动前按[运维手册](docs/OPERATIONS.md#工作区配置)离线合并。
 
-```sh
-npm start -w apps/planner
-npm start -w apps/knowledge
-npm start -w apps/workspace
-npm run public -w apps/knowledge
-```
-
-打开 [本机工作区](http://127.0.0.1:5193)。公开阅读端仅在需要提供公开内容时启动。
+单独使用时选择 `npm start -w apps/planner` 或 `npm start -w apps/knowledge`。需要公开阅读时，另行启动只读进程。
 
 [Planner 安装与使用](apps/planner/README.md) · [Knowledge 安装与使用](apps/knowledge/README.md) · [产品规格](design/PRODUCT_SPEC.md) · [运维](docs/OPERATIONS.md)
 

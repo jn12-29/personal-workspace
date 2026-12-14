@@ -246,10 +246,7 @@ function Shell({ origins }: { origins: Origins }) {
           (r.view === "review" ? "回顾" : "规划设置")))
     );
   }
-  const external = route
-    ? origins.planner + "/?" + current.slice(8)
-    : origins.knowledge +
-      (current === knowledgeSettings ? "/#settings" : nid ? "/n/" + nid : "/");
+  const external = "/#" + current;
   const overlay = small || (two && compact);
   const showSide = !!panel && (!overlay || drawer);
   const icons = [
@@ -480,8 +477,6 @@ function Shell({ origins }: { origins: Origins }) {
                 e.preventDefault();
                 open(note(a.pathname.slice(3)));
               }
-              if (a?.getAttribute("href")?.startsWith("/pdf/"))
-                a.href = origins.knowledge + a.pathname;
             }}
           >
             {tabs.map((key) => {

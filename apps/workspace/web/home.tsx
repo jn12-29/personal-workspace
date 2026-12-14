@@ -1,3 +1,4 @@
+import { WorkspaceSearch } from "./search.tsx";
 import { useState, useEffect } from "react";
 import {
   ArrowUpRight,
@@ -69,6 +70,7 @@ export function Home({
       <h1>
         {prettyDate(today, { year: undefined, month: "long", day: "numeric" })}
       </h1>
+      <WorkspaceSearch open={open} />
       <section>
         <header>
           <h2>今天</h2>

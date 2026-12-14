@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
+import { workspaceStorage } from "../../../packages/runtime/workspace.js";
 import { request } from "node:http";
 import { agentSocketPath, development, loadProduction } from "./config.js";
 
 const usage =
-  "agent [--dev | --config PATH] {describe | workspace [active|inbox] | item ID | search QUERY [SCOPE] [OFFSET] | review [DAYS] | activity [OFFSET] | preview | apply | undo}\n" +
+  "agent [--workspace | --dev | --config PATH] {describe | workspace [active|inbox] | item ID | search QUERY [SCOPE] [OFFSET] | review [DAYS] | activity [OFFSET] | preview | apply | undo}\n" +
   "preview, apply and undo read a JSON command from stdin.";
 
 function query(path: string, values: Record<string, string>) {
@@ -76,15 +77,20 @@ try {
   if (!args.length || args[0] === "--help") {
     console.log(usage);
   } else {
+    const workspace = args[0] === "--workspace";
     const dev = args[0] === "--dev";
     let configPath;
-    if (dev) args.shift();
+    if (dev || workspace) args.shift();
     else if (args[0] === "--config") {
       [, configPath] = args.splice(0, 2);
       if (!configPath) throw new Error(usage);
     }
     const path = route(args);
-    const config = dev ? development : loadProduction(configPath);
+    const config = workspace
+      ? { ...workspaceStorage, agentEnabled: true }
+      : dev
+        ? development
+        : loadProduction(configPath);
     if (!config.agentEnabled)
       throw new Error(
         "Enable agent.enabled in the production YAML and restart the service.",

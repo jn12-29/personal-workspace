@@ -4,6 +4,7 @@ import { BlockList, isIP } from "node:net";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
 import { parse } from "yaml";
+import { workspaceStorage } from "./workspace.js";
 import { normalizeIp } from "./access.js";
 
 const tailscaleAddresses = new BlockList();
@@ -95,47 +96,11 @@ export function serverSettings(server) {
   };
 }
 
-export const defaultPorts = { planner: 5173, knowledge: 5183, workspace: 5193 };
-export function loadNetwork(path) {
-  if (!isAbsolute(path))
-    throw Error("Use an absolute network configuration path");
-  return networkSettings(parse(readFileSync(path, "utf8")));
-}
-/** @param {{bind?: string, loopbackAddress?: string, allowedIps?: string[], hostnames?: string[], ports: Record<string, number>, origins?: Record<string, string | undefined>}} config */
-export function networkSettings({
-  bind,
-  loopbackAddress = "127.0.0.1",
-  allowedIps,
-  hostnames,
-  ports,
-  origins,
-}) {
-  const service = (name) =>
-    serverSettings({
-      bind: bind ?? loopbackAddress,
-      loopbackAddress,
-      allowedIps: bind ? allowedIps : [loopbackAddress],
-      hostnames: bind ? hostnames : ["localhost"],
-      port: ports[name],
-      loopback: !!bind,
-      loopbackProxyOrigin: origins?.[name],
-    });
-  const network = {
-    planner: service("planner"),
-    knowledge: service("knowledge"),
-    workspace: service("workspace"),
-  };
-  if (new Set(Object.values(network).map((s) => s.port)).size !== 3)
-    throw Error("Private service ports must be distinct");
-  if (
-    network.workspace.loopbackProxyOrigin &&
-    (!network.planner.loopbackProxyOrigin ||
-      !network.knowledge.loopbackProxyOrigin)
-  )
-    throw Error("Specify all three HTTPS origins");
-  return network;
+export function listenAddresses({ bind, loopback, loopbackAddress }) {
+  return loopback ? [loopbackAddress, bind] : [bind];
 }
 
+export const defaultPorts = { planner: 5173, knowledge: 5183, workspace: 5193 };
 export function productionConfig({
   projectDir,
   appDataDir,
@@ -170,7 +135,13 @@ export function productionConfig({
   }
 
   return function loadProduction(path, appDir = appDataDir) {
-    const configFile = path ?? join(appDir, "Production", "production.yaml");
+    const configFile =
+      path ??
+      join(
+        process.env.WORKSPACE_HOME ?? appDir,
+        "Production",
+        "production.yaml",
+      );
     let configPath;
     try {
       configPath = realpathSync(configFile);
@@ -190,12 +161,10 @@ export function productionConfig({
           },
         };
     const server = config?.server;
-    const storage = config?.storage ?? {};
-    if (config.networkFile && server)
-      throw Error("Choose either networkFile or server");
-    const settings = config.networkFile
-      ? loadNetwork(config.networkFile)[service]
-      : serverSettings(server);
+    if (!server) throw Error("Specify server in the standalone configuration");
+    const storage =
+      config?.storage ?? (process.env.WORKSPACE_HOME ? workspaceStorage : {});
+    const settings = serverSettings(server);
     const local = settings.bind === settings.loopbackAddress;
     const dataDir = storageDirectory(
       storage.dataDir ?? (local ? join(appDir, "Production") : undefined),

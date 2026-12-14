@@ -1,3 +1,4 @@
+import { validProjectTarget } from "../../../packages/runtime/links.ts";
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual as equal } from "node:util";
@@ -334,6 +335,8 @@ function apply(
       if (connected) {
         const item = getItem(m.db, target.project);
         if (!item || item.deletedAt) reject("NOT_FOUND", "找不到这个项目。");
+        if (!validProjectTarget(m.db, target))
+          reject("NOT_FOUND", "找不到这篇笔记或所选归属。");
         if (!links.some((link) => equal(link, target)))
           next.projectLinks = [...links, target];
       } else next.projectLinks = links.filter((link) => !equal(link, target));

@@ -3,7 +3,11 @@ import { once } from "node:events";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parse, stringify } from "yaml";
-import { defaultPorts, networkSettings } from "../packages/runtime/config.js";
+import {
+  defaultPorts,
+  listenAddresses,
+  serverSettings,
+} from "../packages/runtime/config.js";
 
 async function available(hosts, port) {
   const sockets = [];
@@ -23,19 +27,21 @@ async function available(hosts, port) {
 }
 
 export async function allocateNetwork(input) {
-  const ports = { ...input.ports };
-  const assigned = new Set(Object.values(ports));
-  const defaults = networkSettings({ ...input, ports: defaultPorts }).workspace;
-  const hosts = new Set([defaults.loopbackAddress, defaults.bind]);
-  for (const [name, preferred] of Object.entries(defaultPorts)) {
-    if (ports[name] !== undefined) continue;
-    let port = preferred;
-    while (assigned.has(port) || !(await available(hosts, port))) port++;
-    ports[name] = port;
-    assigned.add(port);
+  const bind = input.bind ?? input.loopbackAddress ?? "127.0.0.1";
+  const config = {
+    bind,
+    allowedIps: [bind],
+    hostnames: ["localhost"],
+    loopback: true,
+    port: defaultPorts.workspace,
+    ...input,
+  };
+  const defaults = serverSettings(config);
+  const hosts = listenAddresses(defaults);
+  if (input.port === undefined) {
+    while (!(await available(hosts, config.port))) config.port++;
+    serverSettings(config);
   }
-  const config = { ...input, ports };
-  networkSettings(config);
   return config;
 }
 
@@ -50,5 +56,5 @@ if (import.meta.main) {
     flag: "wx",
     mode: 0o600,
   });
-  console.log(settings.ports);
+  console.log(settings.port);
 }

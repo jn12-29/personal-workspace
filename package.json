@@ -15,11 +15,14 @@
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint packages scripts && npm run lint --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present",
+    "test": "node --test scripts/*.test.mjs && npm run test --workspaces --if-present",
     "test:e2e": "npm run test:e2e --workspaces --if-present",
     "pack:cli": "npm run pack:cli --workspaces --if-present",
     "check:update": "npm run check:update --workspaces --if-present",
     "pack:service": "npm run pack:service --workspaces",
-    "test:install": "node scripts/test-install.mjs"
+    "test:install": "node scripts/test-install.mjs",
+    "release": "node scripts/release.mjs",
+    "start": "npm start -w apps/workspace",
+    "stage": "node scripts/stage-service.mjs"
   }
 }

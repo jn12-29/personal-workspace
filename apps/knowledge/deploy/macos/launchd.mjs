@@ -21,8 +21,8 @@ for (const key of ["current", "node", "config", "public-dir", "out"])
   if (!values[key] || !isAbsolute(values[key]))
     throw Error("Supply an absolute --" + key);
 if (
-  !values["private-user"] ||
-  !values["reader-user"] ||
+  !/^_[a-z][a-z0-9_]*$/.test(values["private-user"] ?? "") ||
+  !/^_[a-z][a-z0-9_]*$/.test(values["reader-user"] ?? "") ||
   values["private-user"] === values["reader-user"]
 )
   throw Error("Supply distinct --private-user and --reader-user accounts");
@@ -34,7 +34,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw Error("Invalid reader port");
 const app = join(values.current, "apps", "knowledge");
 mkdirSync(values.out, { recursive: true });
-for (const name of ["app", "reader", "backup"]) {
+for (const name of ["app", "reader"]) {
   const label = "com.personal-knowledge." + name,
     reader = name === "reader";
   const job = {
@@ -44,16 +44,17 @@ for (const name of ["app", "reader", "backup"]) {
     ProgramArguments: [
       values.node,
       join(app, "server", reader ? "reader.ts" : "main.ts"),
-      ...(reader ? [] : [name === "app" ? "serve" : "backup", values.config]),
+      ...(reader ? [] : ["serve", values.config]),
     ],
     EnvironmentVariables: {
       KNOWLEDGE_PUBLIC_DIR: values["public-dir"],
       KNOWLEDGE_PUBLIC_PORT: String(port),
       ...(!reader ? { KNOWLEDGE_PUBLIC_ORIGIN: origin.origin } : {}),
     },
-    ...(name === "backup"
-      ? { StartCalendarInterval: { Hour: 3, Minute: 15 } }
-      : { RunAtLoad: true, KeepAlive: true, ThrottleInterval: 10 }),
+    Umask: 0o077,
+    RunAtLoad: true,
+    KeepAlive: true,
+    ThrottleInterval: 10,
   };
   const file = join(values.out, label + ".plist");
   writeFileSync(file, JSON.stringify(job));

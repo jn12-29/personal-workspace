@@ -24,9 +24,9 @@ test(
       "--config",
       join(out, "config.yaml"),
       "--private-user",
-      "owner",
+      "_owner",
       "--reader-user",
-      "reader",
+      "_reader",
       "--public-dir",
       join(out, "public"),
       "--public-origin",
@@ -34,7 +34,7 @@ test(
       "--out",
       out,
     ]);
-    for (const name of ["app", "reader", "backup"]) {
+    for (const name of ["app", "reader"]) {
       const file = join(out, "com.personal-knowledge." + name + ".plist");
       const job = JSON.parse(
         execFileSync("plutil", ["-convert", "json", "-o", "-", file], {
@@ -43,6 +43,8 @@ test(
       );
       const app = join(current, "apps", "knowledge");
       assert.equal(job.WorkingDirectory, app);
+      assert.equal(job.UserName, name === "reader" ? "_reader" : "_owner");
+      assert.equal(job.Umask, 0o077);
       assert.deepEqual(job.ProgramArguments.slice(0, 2), [
         node,
         join(app, "server", name === "reader" ? "reader.ts" : "main.ts"),

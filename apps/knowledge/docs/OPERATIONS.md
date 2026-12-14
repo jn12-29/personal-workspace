@@ -1,6 +1,6 @@
 # Knowledge 安装与运维
 
-与 Workspace 一起部署时，按[统一网络配置](../../../docs/OPERATIONS.md#统一网络配置)使用 `networkFile` 共享地址、端口和白名单。下文的 `server` 配置适用于独立部署。
+统一安装见[工作区配置](../../../docs/OPERATIONS.md#工作区配置)。下文仅适用于单模块部署。
 
 ## 文件与服务
 
@@ -20,24 +20,23 @@
 
 ## macOS launchd
 
-将 current 指向已解压并安装依赖的服务包根目录。三个 LaunchDaemon 共用此入口。指定长期有效的 Node 可执行文件路径，例如 Homebrew 的 bin/node。替换账户、路径和域名后，以管理员身份安装生成的 plist。
+将 current 指向已解压并安装依赖的服务包根目录。两个 LaunchDaemon 共用此入口。指定由管理员控制、仅链接受保护库的 Node 可执行文件。两个专用非交互式服务账户的名称均以下划线开头。替换账户、路径和域名后，以管理员身份安装生成的 plist。
 
 ```sh
 ln -s /absolute/knowledge-release /absolute/knowledge/current
 node deploy/macos/launchd.mjs --current /absolute/knowledge/current \
-  --node "$(command -v node)" --config /absolute/production.yaml \
-  --private-user KNOWLEDGE_USER --reader-user READER_USER \
+  --node /absolute/bin/node --config /absolute/production.yaml \
+  --private-user _knowledge --reader-user _reader \
   --public-dir /absolute/published --public-origin https://notes.example.com \
   --out /absolute/plists
 sudo install -o root -g wheel -m 0644 /absolute/plists/*.plist /Library/LaunchDaemons/
 sudo launchctl bootstrap system /Library/LaunchDaemons/com.personal-knowledge.app.plist
 sudo launchctl bootstrap system /Library/LaunchDaemons/com.personal-knowledge.reader.plist
-sudo launchctl bootstrap system /Library/LaunchDaemons/com.personal-knowledge.backup.plist
 ```
 
-升级时先备份、试恢复并确认备份任务空闲。将同一目录下的临时符号链接指向新服务包，再用 macOS 的 `mv -fh` 将临时链接原子替换为 `current`。依次重启管理端和阅读端并核对版本及原地址。备份任务下次运行时使用新版本。回滚时将链接切回原目录，再重启两个服务。
+按[服务升级](../../../docs/OPERATIONS.md#服务升级)备份、试恢复并切换 `current`。依次重启管理端和阅读端，核对版本及原地址后执行 `accept`。验收失败时用 `revert` 切回原目录，再重启两个服务。
 
-备份任务每天 03:15 创建快照。使用 `launchctl print system/com.personal-knowledge.app` 检查状态。配置或证书变更后用 `sudo launchctl kickstart -k system/com.personal-knowledge.app` 重启。
+使用 `launchctl print system/com.personal-knowledge.app` 检查状态。配置或证书变更后用 `sudo launchctl kickstart -k system/com.personal-knowledge.app` 重启。
 
 ## 备份、升级和恢复
 

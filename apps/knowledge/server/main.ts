@@ -1,3 +1,4 @@
+import { databaseFile } from "../../../packages/runtime/workspace.js";
 import { installRoutes } from "../../../packages/runtime/install.js";
 import express from "express";
 import { createServer } from "node:http";
@@ -27,7 +28,7 @@ else if (task === "restore") {
   console.log(await restore(c, arg, publicFile));
 } else {
   const unlock = await lockData(c.dataDir);
-  const db = openStore(join(c.dataDir, "knowledge.sqlite"), publicFile);
+  const db = openStore(join(c.dataDir, databaseFile), publicFile);
   chmodSync(publicFile, 0o640);
   if (task === "reindex") {
     transaction(db, () => {
