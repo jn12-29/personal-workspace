@@ -3,7 +3,7 @@ import { overlay } from "../server/change-overlay.ts";
 import { saveChangeDraft } from "../server/change-sets.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { join } from "node:path";
 import test from "node:test";
@@ -81,6 +81,8 @@ test("D01 D02 D04 R02 — snapshots during WAL writes, failed copy, verified rep
     assert.equal(getItem(archived, id)!.recurrence!.period, "week");
     assert.equal(getItem(archived, id)!.notes, "");
     archived.close();
+    const restoreSource = join(storage.directory, "restore-source");
+    await cp(original.path, restoreSource, { recursive: true });
     create("较新的事项");
 
     const unusable = join(storage.directory, "regular-file");
@@ -119,7 +121,7 @@ test("D01 D02 D04 R02 — snapshots during WAL writes, failed copy, verified rep
 
     const release = await lockData(storage.dataDir);
     await assert.rejects(
-      () => restoreDatabase(storage, original.path),
+      () => restoreDatabase(storage, restoreSource),
       /data directory is in use/,
     );
     await release();
@@ -129,7 +131,7 @@ test("D01 D02 D04 R02 — snapshots during WAL writes, failed copy, verified rep
     assert.match(markdown, /已提交/);
     db.close();
 
-    const restored = await restoreDatabase(storage, original.path);
+    const restored = await restoreDatabase(storage, restoreSource);
     assert.ok(restored.previousPath);
     db = openDatabase(live);
     assert.deepEqual(
@@ -315,7 +317,9 @@ test("D03 — startup snapshots a database before a failed migration", async () 
         ),
       /already exists/,
     );
-    const [snapshot] = await readdir(storage.backupDir);
+    const [snapshot] = (await readdir(storage.backupDir)).filter((name) =>
+      name.startsWith("workspace-"),
+    );
     const archived = openDatabase(
       join(storage.backupDir, snapshot, "workspace.sqlite"),
       true,

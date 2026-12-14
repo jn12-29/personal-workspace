@@ -56,11 +56,19 @@ npm run backup -w apps/workspace
 npm run restore -w apps/workspace -- /absolute/Backups/workspace-SNAPSHOT
 ```
 
+### 快照如何保留
+
+Workspace 使用 SQLite 在线备份，检查完整性并记录 SHA-256。相同数据库内容只保存一份。手动与定时备份共用规则，内容未变时仍更新 `lastSuccess`。它表示最近成功检查时间，快照的 `manifest.json` 保留创建时间。
+
+以上海时间划分，保留含当前周期的最近 30 个日历日、12 个自然周（周一开始）和 12 个自然月。每个周期取最新有效快照，合并后按内容去重，最新版本始终保留。同一周期内较早的手动快照也可能被淘汰。
+
+`Backups/.retention.json` 记录各时间点对应的快照目录和摘要，交给部署端做异机复制。单份恢复只需要同一目录下的 `workspace.sqlite` 和 `manifest.json`。如清单指向的文件缺失或校验失败，检查磁盘并从异机找回对应快照，保留原清单。恢复演练使用空的 `WORKSPACE_HOME`、独立的 `KNOWLEDGE_PUBLIC_DIR` 和默认备份路径，不继承生产请求、状态或备份路径。
+
 ## 服务升级
 
 ### Mac mini 生产
 
-统一服务由 system LaunchDaemons 启动。生产发布和权限矩阵见 personal-infrastructure 的 docs/isolation.md。安装目录为 `/Library/Xavium/releases/workspace/current`。Node、依赖、脚本及配置由管理员管理。开发目录和个人家目录不参与启动。
+统一服务由 system LaunchDaemons 启动。部署和异机恢复见 personal-infrastructure 的 `docs/gateway.md`。安装目录为 `/Library/Xavium/releases/workspace/current`。Node、依赖、脚本及配置由管理员管理。开发目录和个人家目录不参与启动。
 
 1. 停写并核对隔离恢复结果。普通部署用户完成全量构建、打包和安装测试，执行 `npm run stage -- workspace /absolute/stage/program`。暂存位置仅供部署使用。
 2. 在 personal-infrastructure 仓库执行 `ops/privileged.sh workspace /absolute/stage/program` 以及 `ops/privileged.sh verify`。使用匹配的 CLI 验收两个模块，检查 Reader、Agent、备份和已发布内容。按运维计划恢复任务。

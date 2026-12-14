@@ -86,7 +86,7 @@ npm run --silent export -- json > personal-planner.json
 npm run --silent export -- markdown > personal-planner.md
 ```
 
-快照由 SQLite Online Backup API 生成，并在发布时进行完整性校验和 SHA-256 校验。每个快照目录包含 `workspace.sqlite` 和 `manifest.json`。默认保留近 30 份快照，并保留每日、每周和每月档位。若配置了 `syncDir`，已验证的完整快照目录会复制过去。把该目录接入百度网盘同步，保留独立本地快照。应用显示本地复制状态，网盘上传状态由网盘客户端确认。 [SQLite Online Backup API](https://www.sqlite.org/backup.html)
+[SQLite 在线备份](https://www.sqlite.org/backup.html)通过完整性检查后按 SHA-256 去重。每个目录包含 `workspace.sqlite` 和 `manifest.json`。默认使用 [Workspace 的上海日历保留策略](../../../docs/OPERATIONS.md#快照如何保留)，独立部署可通过 `storage.retention` 调整窗口。配置 `syncDir` 时另行复制快照目录，界面显示本地复制结果。Workspace 的网盘任务由基础设施独立调度。
 
 ### 完整恢复
 

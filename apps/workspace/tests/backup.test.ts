@@ -120,7 +120,12 @@ test("Concurrent requests share a worker result and recover after a failed snaps
   }
   assert.deepEqual(await (await fetch(url)).json(), status);
   await assert.rejects(stat(storage.requestFile), { code: "ENOENT" });
-  assert.equal((await readdir(storage.backupDir)).length, 1);
+  assert.equal(
+    (await readdir(storage.backupDir)).filter((name) =>
+      name.startsWith("workspace-"),
+    ).length,
+    1,
+  );
   const snapshot = openDatabase(join(stdout.trim(), "workspace.sqlite"), true);
   try {
     assert.equal(snapshot.prepare("SELECT id FROM items").get()?.id, id);
