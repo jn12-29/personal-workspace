@@ -87,23 +87,10 @@ async function checkGitHub() {
       ])
     : null;
   const gh = (args) => repo && command("gh", [...args, "--repo", repo]);
-  const [refs, releases, release, runs] = await Promise.all([
+  const [refs, releases, release] = await Promise.all([
     git,
     gh(["release", "list", "--limit", "20", "--json", "tagName,isLatest"]),
     gh(["release", "view", tag, "--json", "isDraft,isPrerelease,url,assets"]),
-    head &&
-      gh([
-        "run",
-        "list",
-        "--workflow",
-        "ci.yml",
-        "--commit",
-        head,
-        "--limit",
-        "1",
-        "--json",
-        "status,conclusion,url",
-      ]),
   ]);
   const remoteRefs = new Map(
     refs
@@ -124,12 +111,6 @@ async function checkGitHub() {
   const listed = releases && JSON.parse(releases);
   const latest = listed && listed.find(({ isLatest }) => isLatest)?.tagName;
   const published = release && JSON.parse(release);
-  const run = runs && JSON.parse(runs)[0];
-  const ciStatus = run
-    ? `HEAD 的 Verify ${run.conclusion || run.status} · ${run.url}`
-    : runs
-      ? "GitHub 当前无 HEAD 对应的 Verify 运行"
-      : "Verify 状态未确认";
   let releaseStatus;
   if (published) {
     const missing = ["planner-cli.tgz", "SHA256SUMS"].filter(
@@ -168,7 +149,6 @@ async function checkGitHub() {
   }
   return {
     git: `${tree} · ${pushStatus}`,
-    ci: ciStatus,
     release:
       releaseStatus +
       (latest && latest !== tag ? ` · 最新正式版 ${latest}` : ""),
@@ -428,7 +408,6 @@ const [github, installed, deployed, docs] = await Promise.all([
 ]);
 console.log("版本  " + versionStatus);
 console.log("Git   " + github.git);
-console.log("CI    " + github.ci);
 for (const state of deployed.endpoints) console.log("部署  " + state);
 console.log("备份  " + deployed.backup);
 console.log("CLI   " + installed);

@@ -25,7 +25,7 @@ npm run check:update
 
 各应用可加 `-w apps/planner`、`-w apps/knowledge` 或 `-w apps/workspace` 单独执行。独立安装产物在对应的 apps/应用名/release 下。安装到其他设备时使用匹配服务版本的 CLI。公开阅读进程读发布投影，私有数据库、配置和备份仅归对应管理账户使用。
 
-浏览器测试失败时，Verify 会将失败用例的跟踪文件和错误上下文保留 7 天。下载并解压 `playwright-failures` 后，用 `npx playwright show-trace <trace.zip 路径>` 查看操作时间线和网络请求。
+浏览器测试失败时，在对应应用的 `test-results` 目录找到跟踪文件，用 `npx playwright show-trace <trace.zip 路径>` 查看操作时间线和网络请求。
 
 ## 开发模式
 
@@ -97,4 +97,4 @@ Workspace 使用 SQLite 在线备份，检查完整性并记录 SHA-256。相同
 
 ## 版本与 GitHub Releases
 
-三个服务分别使用 workspace-vX.Y.Z、planner-vX.Y.Z 和 knowledge-vX.Y.Z 标签。修改应用 package.json、对应 CLI 的 package.json 和根锁文件，再运行构建与验收。Web 设置页下载当前服务携带的 CLI。各服务均发行 service tar.gz。Planner 和 Knowledge 另附 cli.tgz 和 CLI 的 SHA256SUMS。推送正式标签会在 GitHub Actions 重新验证后发布该应用。仓库可见性、Tunnel、DNS 及生产凭证由部署者管理。
+三个服务分别使用 workspace-vX.Y.Z、planner-vX.Y.Z 和 knowledge-vX.Y.Z 标签。修改应用 package.json、对应 CLI 的 package.json 和根锁文件，再运行构建与验收。Web 设置页下载当前服务携带的 CLI。各服务均发行 service tar.gz。Planner 和 Knowledge 另附 cli.tgz 和 CLI 的 SHA256SUMS。本地验收通过后，推送正式标签，用对应应用的发行包创建 GitHub Release。仓库可见性、Tunnel、DNS 及生产凭证由部署者管理。

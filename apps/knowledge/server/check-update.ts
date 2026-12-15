@@ -36,21 +36,6 @@ if (remote) {
     "Release",
     read("gh", ["release", "view", tag, "--json", "url"]) ?? "未确认",
   );
-  console.log(
-    "Verify",
-    read("gh", [
-      "run",
-      "list",
-      "--workflow",
-      "ci.yml",
-      "--commit",
-      read("git", ["rev-parse", "HEAD"]) ?? "HEAD",
-      "--limit",
-      "1",
-      "--json",
-      "status,conclusion",
-    ]) ?? "未确认",
-  );
 }
 function standalone() {
   try {
