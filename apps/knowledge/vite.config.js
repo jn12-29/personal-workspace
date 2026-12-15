@@ -15,6 +15,7 @@ export default defineConfig(({ mode }) => {
   );
   return {
     root,
+    publicDir: resolve(root, "../public"),
     build: {
       outDir,
       emptyOutDir: true,

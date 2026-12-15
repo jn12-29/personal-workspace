@@ -1,10 +1,5 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useListMotion } from "../../../../packages/ui/list-motion.ts";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -83,7 +78,13 @@ export function DateBadge({
       type="button"
       className={
         "date-badge" +
-        (field === "dueDate" ? " due" : "") +
+        (field === "dueDate"
+          ? " due"
+          : item[field] === today
+            ? " today"
+            : item[field] < today
+              ? " overdue"
+              : "") +
         (compact && field === "followupDate" ? " followup" : "")
       }
       data-drag-date={drag ? item.id : undefined}
@@ -284,7 +285,9 @@ export function Row({
         ) : ended ? (
           <Undo2 />
         ) : (
-          <span className="check-ring" />
+          <span className="check-ring">
+            <Check aria-hidden />
+          </span>
         )}
       </button>
       <div
@@ -339,7 +342,9 @@ export function Row({
               onClick={() => actions.focus(item.id)}
               aria-label={"查看子事项，已结束 " + finished + "/" + count}
             >
-              {finished}/{count}
+              <span className="motion-number" key={finished}>
+                {finished}/{count}
+              </span>
             </button>
           )}
         </div>
@@ -487,60 +492,7 @@ export function Row({
 }
 
 export function Rows({ children }: { children: ReactNode }) {
-  const element = useRef<HTMLDivElement>(null);
-  const previous = useRef({
-    signature: "",
-    positions: new Map<string, number>(),
-  });
-  useLayoutEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const rows = Array.from(
-      element.current!.querySelectorAll<HTMLElement>(":scope > [data-row]"),
-    );
-    const signature = rows.map((row) => row.dataset.row).join(",");
-    if (signature === previous.current.signature) return;
-    const before = previous.current.positions;
-    const positions = new Map(
-      rows.map((row) => [row.dataset.row!, row.offsetTop]),
-    );
-    previous.current = { signature, positions };
-    if (!before.size) return;
-    const top = element.current!.getBoundingClientRect().top;
-    const visible = rows.filter(
-      (row) =>
-        top + row.offsetTop > -80 && top + row.offsetTop < innerHeight + 80,
-    );
-    const style = getComputedStyle(document.documentElement);
-    const duration = parseFloat(style.getPropertyValue("--layout"));
-    const easing = style.getPropertyValue("--out").trim();
-    const changes = visible.map((row) => {
-      const id = row.dataset.row!;
-      const old = before.get(id);
-      const current = positions.get(id)!;
-      const active = row.getAnimations().find((a) => a.id === "row-position");
-      const shift = active
-        ? new DOMMatrix(getComputedStyle(row).transform).m42
-        : 0;
-      return {
-        row,
-        active,
-        delta: old === undefined ? null : old - current + shift,
-      };
-    });
-    for (const { row, active, delta } of changes) {
-      if (!delta && delta !== null) continue;
-      active?.cancel();
-      row.animate(
-        delta === null || Math.abs(delta) > innerHeight
-          ? [{ opacity: 0.45 }, { opacity: 1 }]
-          : [
-              { transform: "translateY(" + delta + "px)" },
-              { transform: "none" },
-            ],
-        { id: "row-position", duration, easing },
-      );
-    }
-  }, [children]);
+  const element = useListMotion(children);
   return (
     <div className="rows" ref={element}>
       {children}

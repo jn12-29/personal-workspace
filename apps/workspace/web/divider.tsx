@@ -1,14 +1,24 @@
 import { useCallback, useRef, type PointerEvent } from "react";
 
-const clamp = (n: number) => Math.min(68, Math.max(32, n));
-
 export function Divider({
   ratio,
+  sidebar = false,
+  minimum = 32,
   commit,
 }: {
   ratio: number;
+  sidebar?: boolean;
+  minimum?: number;
   commit: (n: number) => void;
 }) {
+  const min = sidebar ? 216 : minimum,
+    max = sidebar ? 400 : 100 - minimum;
+  const reset = sidebar ? defaultSidebar : 50;
+  const clamp = (n: number) => Math.min(max, Math.max(min, n));
+  function preview(area: HTMLElement, value: number) {
+    if (sidebar) area.style.setProperty("--sidebar", value + "px");
+    else area.style.gridTemplateColumns = columns(value);
+  }
   const drag = useRef<{
     id: number;
     start: number;
@@ -29,7 +39,7 @@ export function Divider({
     drag.current = null;
     const area = element.parentElement!;
     delete area.dataset.resizing;
-    area.style.gridTemplateColumns = columns(save ? gesture.value : ratio);
+    preview(area, save ? gesture.value : ratio);
     if (element.hasPointerCapture(gesture.id))
       element.releasePointerCapture(gesture.id);
     element.setAttribute(
@@ -47,7 +57,7 @@ export function Divider({
     if (gesture.value === value) return;
     gesture.value = value;
     const divider = event.currentTarget;
-    divider.parentElement!.style.gridTemplateColumns = columns(value);
+    preview(divider.parentElement!, value);
     divider.setAttribute("aria-valuenow", String(Math.round(value)));
   }
   return (
@@ -55,15 +65,15 @@ export function Divider({
       ref={attach}
       role="separator"
       tabIndex={0}
-      className="divider"
-      aria-label="调整分屏宽度"
+      className={sidebar ? "divider side-divider" : "divider"}
+      aria-label={sidebar ? "调整侧栏宽度" : "调整分屏宽度"}
       aria-orientation="vertical"
       aria-valuenow={Math.round(ratio)}
-      aria-valuemin={32}
-      aria-valuemax={68}
-      title="拖动调整宽度，双击均分，Esc 取消拖动"
+      aria-valuemin={min}
+      aria-valuemax={max}
+      title="拖动调整宽度，双击恢复默认，Esc 取消拖动"
       onBlur={(e) => finish(e.currentTarget, false)}
-      onDoubleClick={() => commit(50)}
+      onDoubleClick={() => commit(reset)}
       onKeyDown={(e) => {
         if (e.key === "Escape" && drag.current) {
           e.preventDefault();
@@ -72,13 +82,13 @@ export function Divider({
           return;
         }
         if (drag.current) return;
-        const step = e.shiftKey ? 10 : 3;
+        const step = sidebar ? (e.shiftKey ? 64 : 16) : e.shiftKey ? 10 : 3;
         const values: Record<string, number> = {
           ArrowLeft: ratio - step,
           ArrowRight: ratio + step,
-          Home: 32,
-          End: 68,
-          Enter: 50,
+          Home: min,
+          End: max,
+          Enter: reset,
         };
         if (Object.hasOwn(values, e.key)) {
           e.preventDefault();
@@ -92,7 +102,7 @@ export function Divider({
         drag.current = {
           id: e.pointerId,
           start: e.clientX,
-          width: area.clientWidth - el.offsetWidth,
+          width: sidebar ? 100 : area.clientWidth - el.offsetWidth,
           value: ratio,
         };
         el.focus({ preventScroll: true });
@@ -116,5 +126,6 @@ export function Divider({
   );
 }
 
+export const defaultSidebar = 256;
 export const columns = (ratio: number) =>
-  ratio + "fr 5px " + (100 - ratio) + "fr";
+  "minmax(320px," + ratio + "fr) 5px minmax(320px," + (100 - ratio) + "fr)";

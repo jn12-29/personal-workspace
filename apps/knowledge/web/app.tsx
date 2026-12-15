@@ -1,3 +1,5 @@
+import { useSearch } from "../../../packages/ui/search.ts";
+import { useListMotion } from "../../../packages/ui/list-motion.ts";
 import { useSort, rearrange } from "../../../packages/ui/sort.ts";
 import { uuid } from "../../../packages/ui/uuid.ts";
 import { useMemo, useCallback, useEffect, useRef, useState } from "react";
@@ -32,7 +34,7 @@ import {
   request,
 } from "./client.ts";
 import { Tree } from "./tree.tsx";
-import { Modal } from "./components.tsx";
+import { Modal, Confirmations, useConfirm } from "./components.tsx";
 import { Notice } from "../../../packages/ui/notice.tsx";
 import { Editor, draftKey } from "./editor.tsx";
 import { Inspector } from "./inspector.tsx";
@@ -41,6 +43,13 @@ import { Publish } from "./publish.tsx";
 import { Settings } from "./settings.tsx";
 import { ReviewPane } from "./review.tsx";
 
+function Count({ value }: { value?: number }) {
+  return value ? (
+    <small className="motion-number" key={value}>
+      {value}
+    </small>
+  ) : null;
+}
 type HistoryRow = {
   id: string;
   version: number;
@@ -62,6 +71,14 @@ interface Host {
   changed: (w: Workspace) => void;
 }
 export function App({ host }: { host?: Host }) {
+  return (
+    <Confirmations>
+      <Knowledge host={host} />
+    </Confirmations>
+  );
+}
+function Knowledge({ host }: { host?: Host }) {
+  const confirm = useConfirm();
   const [standaloneSettings, setSettings] = useState(
     location.hash === "#settings",
   );
@@ -91,7 +108,6 @@ export function App({ host }: { host?: Host }) {
     [createParent, setCreateParent] = useState(""),
     [inbox, setInbox] = useState(false);
   const [query, setQuery] = useState(""),
-    [hits, setHits] = useState<Row[]>(),
     [composing, setComposing] = useState(false),
     [message, setMessage] = useState<{
       text: string;
@@ -103,11 +119,10 @@ export function App({ host }: { host?: Host }) {
     [syncError, syncFailed] = useState(""),
     [opening, setOpening] = useState(""),
     [attempt, retry] = useState(0),
-    [searchFailure, setSearchFailure] = useState(""),
-    [searchAttempt, repeatSearch] = useState(0),
     [creating, setCreating] = useState(false),
     [undo, setUndo] = useState(""),
     [history, setHistory] = useState<HistoryRow[]>();
+  const tabStrip = useListMotion(tabs, true);
   const tabSort = useSort(
     (move) => setTabs((list) => rearrange(list, move, (key) => key)),
     true,
@@ -196,29 +211,24 @@ export function App({ host }: { host?: Host }) {
       });
     return () => c.abort();
   }, [id, w?.epoch, w?.revision, settings, attempt]);
-  useEffect(() => {
-    setSearchFailure("");
-    setHits(undefined);
-    if (!keyword || composing) return;
-    const c = new AbortController();
-    const timer = window.setTimeout(() => {
+  const {
+    results: hits,
+    pending: searching,
+    failure: searchFailure,
+    retry: repeatSearch,
+    submit,
+  } = useSearch(
+    query,
+    composing,
+    (keyword, signal) =>
       request<Row[]>(
         "/search?q=" + encodeURIComponent(keyword),
         undefined,
-        c.signal,
-      )
-        .then(setHits)
-        .catch((e) => {
-          if (!c.signal.aborted) {
-            setSearchFailure(e.message);
-          }
-        });
-    }, 150);
-    return () => {
-      clearTimeout(timer);
-      c.abort();
-    };
-  }, [keyword, composing, w?.epoch, w?.revision, searchAttempt]);
+        signal,
+      ),
+    (row) => activate(row.id),
+    w?.epoch + ":" + w?.revision,
+  );
   useEffect(() => {
     if (modal !== "操作历史") return;
     const c = new AbortController();
@@ -367,12 +377,14 @@ export function App({ host }: { host?: Host }) {
   );
   const sidebar = (
     <aside className="sidebar">
-      <header className="brand">
-        <span className="brand-mark">
-          <BookOpen />
-        </span>
-        <strong>{host ? "知识库" : "Personal Knowledge"}</strong>
-      </header>
+      {!host && (
+        <header className="brand">
+          <span className="brand-mark">
+            <BookOpen />
+          </span>
+          <strong>Personal Knowledge</strong>
+        </header>
+      )}
       <div className="search">
         <Search size={17} />
         <input
@@ -390,13 +402,26 @@ export function App({ host }: { host?: Host }) {
               setQuery("");
               return;
             }
-            if (e.key === "Enter" && hits?.length) {
+            if (e.key === "Enter") {
               e.preventDefault();
-              activate(hits[0].id);
+              submit(e.currentTarget);
             }
           }}
         />
-        <kbd>⌘ K</kbd>
+        {query ? (
+          <button
+            className="icon"
+            aria-label="清空搜索"
+            onClick={() => {
+              setQuery("");
+              searchBox.current?.focus();
+            }}
+          >
+            <X />
+          </button>
+        ) : (
+          <kbd>{navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl"} K</kbd>
+        )}
       </div>
       <button className="new-note primary" onClick={() => create()}>
         <Plus />
@@ -414,13 +439,10 @@ export function App({ host }: { host?: Host }) {
           <button key={label} onClick={() => nav(label)}>
             <Icon />
             {label}
-            <small>
-              {label === "待整理"
-                ? active.filter((x) => x.inbox).length || ""
-                : label === "变更审阅"
-                  ? w?.pending || ""
-                  : ""}
-            </small>
+            {label === "待整理" && (
+              <Count value={active.filter((x) => x.inbox).length} />
+            )}
+            {label === "变更审阅" && <Count value={w?.pending} />}
           </button>
         ))}
       </nav>
@@ -429,22 +451,30 @@ export function App({ host }: { host?: Host }) {
           <Layers />
           {keyword ? "搜索结果" : "知识树"}
         </span>
-        <small>{keyword ? hits?.length : active.length}</small>
+        <Count value={keyword ? hits?.length : active.length} />
       </div>
-      <div className="tree-scroll">
+      <div
+        className="tree-scroll"
+        aria-busy={!!keyword && searching && !searchFailure}
+      >
         {keyword ? (
           searchFailure ? (
             <p role="alert">
-              搜索失败。{searchFailure}
-              <button onClick={() => repeatSearch((x) => x + 1)}>重试</button>
+              {searchFailure}
+              <button onClick={repeatSearch}>重试</button>
             </p>
-          ) : !hits ? (
+          ) : !hits || (searching && !hits.length) ? (
             <p className="delayed-status" role="status">
               搜索中…
             </p>
           ) : hits.length ? (
             hits.map((h) => (
-              <button className="hit" key={h.id} onClick={() => activate(h.id)}>
+              <button
+                className="hit"
+                key={h.id}
+                disabled={searching}
+                onClick={() => activate(h.id)}
+              >
                 <FileText />
                 {h.title}
               </button>
@@ -489,8 +519,9 @@ export function App({ host }: { host?: Host }) {
         (inspect && detail ? "show-inspector" : "")
       }
     >
-      {side && (
+      {!host && (
         <button
+          inert={!side}
           className="scrim"
           aria-label="关闭导航"
           onClick={() => setSide(false)}
@@ -509,7 +540,7 @@ export function App({ host }: { host?: Host }) {
             </button>
           )}
           {!host && (
-            <div className="tabs">
+            <div ref={tabStrip} className="tabs">
               {tabs.map((key) => (
                 <div
                   className={!settings && key === id ? "tab current" : "tab"}
@@ -613,9 +644,14 @@ export function App({ host }: { host?: Host }) {
                     <button
                       className="icon"
                       aria-label="移入回收站"
-                      onClick={() => {
+                      onClick={async () => {
                         if (
-                          confirm("将「" + detail.note.title + "」移入回收站？")
+                          await confirm(
+                            "移入回收站",
+                            "将「" +
+                              detail.note.title +
+                              "」移入回收站？可从回收站恢复。",
+                          )
                         )
                           apply([{ kind: "trash", id }], detail).catch((e) =>
                             report(e.message),
@@ -700,6 +736,10 @@ export function App({ host }: { host?: Host }) {
               </div>
             )}
           </div>
+        ) : !w && !loadError ? (
+          <p role="status" className="delayed-status">
+            正在打开知识库…
+          </p>
         ) : id && w ? (
           <section className="empty">
             {refreshError ?? (
@@ -719,9 +759,7 @@ export function App({ host }: { host?: Host }) {
                 ? active.length
                   ? "选择一篇笔记"
                   : "知识库"
-                : loadError
-                  ? "无法打开知识库"
-                  : "正在打开知识库"}
+                : "无法打开知识库"}
             </h1>
             {!w && loadError && (
               <p role="alert">
@@ -854,8 +892,15 @@ export function App({ host }: { host?: Host }) {
                         查看原笔记
                       </button>
                       <button
-                        onClick={() => {
-                          if (confirm("撤回「" + p.title + "」？"))
+                        onClick={async () => {
+                          if (
+                            await confirm(
+                              "确认撤回",
+                              "撤回后，读者将无法再打开「" +
+                                p.title +
+                                "」的公开链接。",
+                            )
+                          )
                             run({ op: "withdraw", id: p.id }).catch((e) =>
                               report(e.message),
                             );

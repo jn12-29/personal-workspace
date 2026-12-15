@@ -132,13 +132,15 @@ export function Plan({
   openItem: (id: string) => void;
 }) {
   const [added, setAdded] = useState<Attention | null>(null);
-  const [folded, setFolded] = useState<(Attention | "records")[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem("xu-plan-folded") ?? "[]");
-    } catch {
-      return [];
-    }
-  });
+  const [folded, setFolded] = useState<(Attention | "records" | "reminders")[]>(
+    () => {
+      try {
+        return JSON.parse(localStorage.getItem("xu-plan-folded") ?? "[]");
+      } catch {
+        return [];
+      }
+    },
+  );
   useEffect(() => {
     try {
       localStorage.setItem("xu-plan-folded", JSON.stringify(folded));
@@ -146,7 +148,7 @@ export function Plan({
       // Continue using the preference in memory.
     }
   }, [folded]);
-  function toggleFolded(section: Attention | "records") {
+  function toggleFolded(section: Attention | "records" | "reminders") {
     setFolded((previous) =>
       previous.includes(section)
         ? previous.filter((key) => key !== section)
@@ -197,7 +199,7 @@ export function Plan({
     return (
       <Section
         title={name === "inbox" ? "待整理事项" : labels.attention[name]}
-        count={itemsInGroup.length}
+        count={visible.length}
         open={open}
         toggle={toggle}
         highlighted={name === "now"}
@@ -245,7 +247,7 @@ export function Plan({
           <ChevronRight />
         </button>
       )}
-      {group("now", "当前没有事项。把准备投入精力的事安排到这里。")}
+      {group("now", "还没有当前事项，点右侧的加号添加。")}
       {!!attention.length && (
         <Section title="需要留意" count={attention.length}>
           <List
@@ -257,6 +259,11 @@ export function Plan({
       )}
       <Records
         scope="home"
+        reminders={{
+          today,
+          expanded: !folded.includes("reminders"),
+          toggle: () => toggleFolded("reminders"),
+        }}
         timezone={timezone}
         open={openRecord}
         empty={false}

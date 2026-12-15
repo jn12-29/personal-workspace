@@ -1,4 +1,10 @@
-import React, { useEffect, useRef } from "react";
+import React, {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { X } from "lucide-react";
 import { diffWordsWithSpace } from "diff";
 
@@ -12,10 +18,10 @@ export function Modal({
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
-    dialog.querySelector<HTMLInputElement>("[data-dialog-focus]")?.focus();
+    dialog.querySelector<HTMLElement>("[data-dialog-focus]")?.focus();
     return () => dialog.close();
   }, []);
   return (
@@ -50,5 +56,41 @@ export function Diff({ before, after }: { before: string; after: string }) {
         ),
       )}
     </div>
+  );
+}
+
+type Ask = (action: string, message: string) => Promise<boolean>;
+const Confirmation = createContext<Ask | null>(null);
+export const useConfirm = () => useContext(Confirmation)!;
+
+export function Confirmations({ children }: { children: React.ReactNode }) {
+  const [pending, setPending] = useState<{
+    action: string;
+    message: string;
+    resolve: (answer: boolean) => void;
+  }>();
+  const ask: Ask = (action, message) =>
+    new Promise((resolve) => setPending({ action, message, resolve }));
+  function finish(answer: boolean) {
+    pending?.resolve(answer);
+    setPending(undefined);
+  }
+  return (
+    <Confirmation value={ask}>
+      {children}
+      {pending && (
+        <Modal title={pending.action} close={() => finish(false)}>
+          <p>{pending.message}</p>
+          <div className="actions confirm-actions">
+            <button data-dialog-focus onClick={() => finish(false)}>
+              取消
+            </button>
+            <button className="confirm-action" onClick={() => finish(true)}>
+              {pending.action}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </Confirmation>
   );
 }

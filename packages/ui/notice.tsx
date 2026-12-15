@@ -1,4 +1,4 @@
-import { useEffect, useState, useEffectEvent } from "react";
+import { useEffect, useRef, useState, useEffectEvent } from "react";
 import { X } from "lucide-react";
 
 const lifetime = 4000;
@@ -17,16 +17,22 @@ export function Notice({
   className: string;
 }) {
   const [paused, pause] = useState(false);
+  const remaining = useRef(lifetime);
   const expire = useEffectEvent(dismiss);
   useEffect(() => {
     if (error || paused) return;
-    const timer = window.setTimeout(() => expire(), lifetime);
-    return () => clearTimeout(timer);
+    const started = performance.now();
+    const timer = window.setTimeout(() => expire(), remaining.current);
+    return () => {
+      clearTimeout(timer);
+      remaining.current -= performance.now() - started;
+    };
   }, [text, error, paused]);
   return (
     <div
       className={className}
-      data-expiring={(!error && !paused) || undefined}
+      data-expiring={!error || undefined}
+      data-paused={paused || undefined}
       style={{ "--lifetime": lifetime + "ms" } as React.CSSProperties}
       onFocus={(event) => pause(event.target.matches(":focus-visible"))}
       onBlur={(event) => {
@@ -47,9 +53,7 @@ export function Notice({
       >
         <X size={16} />
       </button>
-      {!paused && !error && (
-        <span className="notice-timer" aria-hidden="true" />
-      )}
+      {!error && <span className="notice-timer" aria-hidden="true" />}
     </div>
   );
 }

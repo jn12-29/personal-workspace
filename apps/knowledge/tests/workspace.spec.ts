@@ -106,8 +106,15 @@ test("Write Markdown, add an attribute, select a review, publish a version and w
   await expect(reader.getByRole("table")).toBeVisible();
   await expect(reader.getByAltText("Mermaid 图表")).toBeVisible();
   await expect(page.getByRole("dialog")).toBeVisible();
-  page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "撤回发布" }).click();
+  const confirmation = page.getByRole("dialog", { name: "确认撤回" });
+  await expect(
+    confirmation.getByRole("button", { name: "取消" }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("link", { name: "打开公开页面" })).toBeVisible();
+  await page.getByRole("button", { name: "撤回发布" }).click();
+  await confirmation.getByRole("button", { name: "确认撤回" }).click();
   await expect(page.getByRole("link", { name: "打开公开页面" })).toHaveCount(0);
   expect((await reader.reload())?.status()).toBe(404);
   await page

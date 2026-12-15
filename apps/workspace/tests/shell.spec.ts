@@ -329,12 +329,19 @@ test("Workspace search opens the selected record from a shared database", async 
   try {
     await page.goto(s.origin);
     const input = page.getByRole("searchbox", { name: "搜索工作区" });
+    await page.route(
+      "**/api/search/workspace?*",
+      (route) => route.fulfill({ status: 503 }),
+      { times: 1 },
+    );
     await input.fill("研究计划");
+    await page.getByRole("alert").getByRole("button", { name: "重试" }).click();
+    await expect(input).toHaveValue("研究计划");
     await expect(
       page.getByRole("button", { name: "事项 研究计划", exact: true }),
     ).toBeVisible();
     await input.fill("文献讨论");
-    await page.getByRole("button", { name: "随想 文献讨论要点" }).click();
+    await input.press("Enter");
     await expect(page).toHaveURL(/record=/);
     await expect(page.locator(".pane:visible")).toContainText("文献讨论要点");
   } finally {
@@ -385,5 +392,59 @@ test("Development skips the active port and edits a private copy with Vite", asy
   } finally {
     await page.context().close();
     await source.stop();
+  }
+});
+
+test("Keep the reminder, scroll position and draft when returning from details", async ({
+  page,
+}, info) => {
+  const s = await services();
+  const mobile = info.project.name === "mobile";
+  try {
+    await page.emulateMedia({ colorScheme: mobile ? "dark" : "light" });
+    await page.setViewportSize({ width: mobile ? 320 : 900, height: 740 });
+    await page.goto(s.origin + "/#planner?view=plan");
+    if (!mobile) {
+      const bar = page.getByRole("separator", { name: "调整侧栏宽度" });
+      await bar.press("Home");
+      const x = (await bar.boundingBox())!.x;
+      await bar.press("ArrowRight");
+      expect((await bar.boundingBox())!.x).toBeGreaterThan(x);
+      await page.reload();
+      await expect(bar).toHaveAttribute("aria-valuenow", "232");
+    }
+    const group = page.getByRole("button", { name: "随想提醒 1" });
+    const reminder = page.getByRole("button", { name: /文献讨论要点 发生于/ });
+    await expect(reminder).toBeVisible();
+    await group.click();
+    await expect(reminder).toBeHidden();
+    await group.press("Enter");
+    await expect(reminder).toBeVisible();
+    const pane = page.locator(".pane.selected");
+    expect(
+      await pane.evaluate((n) => n.scrollWidth - n.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await page.screenshot({
+      path: info.outputPath("reminders.png"),
+      scale: "css",
+      animations: "disabled",
+    });
+    if (mobile) await reminder.tap();
+    else await reminder.press("Enter");
+    const detail = page.getByRole("complementary", { name: "记录详情" });
+    await detail.getByRole("button", { name: "编辑", exact: true }).click();
+    const body = detail.getByRole("textbox", { name: "正文", exact: true });
+    await body.fill("保留这段草稿");
+    await body.press("Escape");
+    const warning = page.getByRole("dialog", { name: "放弃修改" });
+    await expect(warning.getByRole("button", { name: "取消" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(body).toHaveValue("保留这段草稿");
+    await detail.getByRole("button", { name: "关闭记录" }).click();
+    await warning.getByRole("button", { name: "放弃修改" }).click();
+    await expect(reminder).toBeFocused();
+  } finally {
+    await page.context().close();
+    await s.stop();
   }
 });

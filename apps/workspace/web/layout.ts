@@ -5,6 +5,7 @@ export interface Layout {
   current: string;
   other: string;
   ratio: number;
+  sidebar?: number;
   reversed: boolean;
   parents: Record<string, string | null>;
   panel: Panel;

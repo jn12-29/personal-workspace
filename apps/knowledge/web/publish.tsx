@@ -1,3 +1,4 @@
+import { useConfirm } from "./components.tsx";
 import { uuid } from "../../../packages/ui/uuid.ts";
 import React, { useState } from "react";
 import { type Detail, type Workspace, type Run, request } from "./client.ts";
@@ -24,6 +25,7 @@ export function Publish({
   run: Run;
   report: (s: string, error?: boolean) => void;
 }) {
+  const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState("article"),
     [topicId, setTopicId] = useState<string>(uuid()),
@@ -291,9 +293,12 @@ export function Publish({
             复制链接
           </button>
           <button
-            onClick={() => {
+            onClick={async () => {
               if (
-                !confirm("撤回后，读者将无法通过此链接查看这个版本。确认撤回？")
+                !(await confirm(
+                  "确认撤回",
+                  "撤回后，读者将无法通过此链接查看这个版本。",
+                ))
               )
                 return;
               setBusy(true);

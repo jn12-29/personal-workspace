@@ -1,3 +1,4 @@
+import { useConfirm } from "./components.tsx";
 import React, {
   useMemo,
   useState,
@@ -29,6 +30,7 @@ export function Editor({
   done: () => void;
   report: (text: string) => void;
 }) {
+  const confirm = useConfirm();
   const [dark, setDark] = useState(
     () => getComputedStyle(document.documentElement).colorScheme === "dark",
   );
@@ -230,12 +232,12 @@ export function Editor({
         </label>
         <button
           disabled={busy}
-          onClick={() => {
+          onClick={async () => {
             if (
               (draft.title !== d.note.title ||
                 draft.body !== d.note.body ||
                 draft.assets.length > 0) &&
-              !confirm("放弃未保存的修改？")
+              !(await confirm("放弃修改", "未保存的笔记内容和附件选择将丢失。"))
             )
               return;
             discard();

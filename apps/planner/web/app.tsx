@@ -2,7 +2,6 @@ import type { JournalScope } from "../shared/records.ts";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   CalendarDays,
-  ChevronRight,
   CloudUpload,
   History as HistoryIcon,
   House,
@@ -300,8 +299,16 @@ export function App({ host }: { host?: Host }) {
     applyRoute(next);
   }
 
+  useEffect(() => {
+    if (enabled && host && returnFocus.current) {
+      returnFocus.current.focus({ preventScroll: true });
+      returnFocus.current = undefined;
+    }
+  }, [enabled]);
+
   function closeDetail() {
     navigate({ ...route, item: undefined, record: undefined }, true);
+    if (host) return;
     requestAnimationFrame(() => {
       if (returnFocus.current?.isConnected)
         returnFocus.current.focus({ preventScroll: true });
@@ -333,11 +340,11 @@ export function App({ host }: { host?: Host }) {
   }, [detail.error, activeDetail?.deletedAt, route.item, state.status]);
 
   useEffect(() => {
-    if (enabled && mobile && (activeDetail || route.record))
+    if (enabled && (activeDetail || route.record))
       requestAnimationFrame(() =>
         root.current?.querySelector<HTMLElement>(".mobile-focus")?.focus(),
       );
-  }, [mobile, activeDetail?.id, route.record]);
+  }, [activeDetail?.id, route.record]);
 
   function newFocus() {
     if (route.view !== "plan" && route.view !== "inbox")
@@ -382,7 +389,11 @@ export function App({ host }: { host?: Host }) {
         }
         if (route.item || route.record) {
           event.preventDefault();
-          closeDetail();
+          if (route.record)
+            root.current
+              ?.querySelector<HTMLButtonElement>(".inspector .mobile-focus")
+              ?.click();
+          else closeDetail();
         } else if (selected.length) setSelected([]);
       }
       if (input || overlay || event.altKey) return;
@@ -958,47 +969,6 @@ export function App({ host }: { host?: Host }) {
           </aside>
         )}
         <main id="main-content" className="main">
-          <header className="topbar" inert={appIsInert}>
-            <div className="crumb">
-              <span>工作台</span>
-              <ChevronRight />
-              <strong>{navName}</strong>
-            </div>
-            <div className="top-actions">
-              {pendingVisible && !blocked && state.status === "ready" && (
-                <button
-                  className="icon-button"
-                  aria-label="查看待同步"
-                  onClick={() => setOverlay({ kind: "sync" })}
-                >
-                  <CloudUpload />
-                </button>
-              )}
-              <button
-                className="button quiet search-button"
-                aria-label="搜索"
-                onClick={() => setOverlay({ kind: "search" })}
-              >
-                <Search />
-                <span>搜索</span>
-              </button>
-              <button
-                className="icon-button mobile-settings"
-                aria-label="设置"
-                onClick={() => navigate({ view: "settings" })}
-              >
-                <Settings />
-              </button>
-              <button
-                className="button primary top-add"
-                aria-label="新建事项"
-                onClick={newFocus}
-              >
-                <Plus />
-                <span>新建</span>
-              </button>
-            </div>
-          </header>
           {(state.status === "offline" ||
             state.status === "forbidden" ||
             state.storageFailed ||
@@ -1035,15 +1005,56 @@ export function App({ host }: { host?: Host }) {
           )}
           <div className="main-body">
             <div className="page" inert={appIsInert}>
-              <header className="page-heading">
-                {route.view === "plan" && (
-                  <div className="eyebrow">
-                    {prettyDate(today, { weekday: "long" })}
-                  </div>
-                )}
-                <h1 tabIndex={-1} key={route.view}>
-                  {pageTitle}
-                </h1>
+              <header className="page-heading page-tools">
+                <div>
+                  <h1 tabIndex={-1} key={route.view}>
+                    {pageTitle}
+                  </h1>
+                  {route.view === "plan" && (
+                    <time className="eyebrow" dateTime={today}>
+                      {prettyDate(today, { weekday: "long" })}
+                    </time>
+                  )}
+                </div>
+                <div className="top-actions">
+                  {pendingVisible && !blocked && state.status === "ready" && (
+                    <button
+                      className="icon-button"
+                      aria-label="查看待同步"
+                      onClick={() => setOverlay({ kind: "sync" })}
+                    >
+                      <CloudUpload />
+                    </button>
+                  )}
+                  <button
+                    className="button quiet search-button"
+                    aria-label="搜索"
+                    onClick={() => setOverlay({ kind: "search" })}
+                  >
+                    <Search />
+                    <span>搜索</span>
+                  </button>
+                  {!host && (
+                    <button
+                      className="icon-button mobile-settings"
+                      aria-label="设置"
+                      onClick={() => navigate({ view: "settings" })}
+                    >
+                      <Settings />
+                    </button>
+                  )}
+                  {route.view !== "plan" && route.view !== "inbox" && (
+                    <button
+                      className="button primary top-add"
+                      aria-label="快速输入"
+                      title="快速输入 (N)"
+                      onClick={newFocus}
+                    >
+                      <Plus />
+                      <span>记录</span>
+                    </button>
+                  )}
+                </div>
               </header>
               {state.status === "ready" && route.view === "plan" && (
                 <StagedChangeLink

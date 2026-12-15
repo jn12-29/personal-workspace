@@ -2,14 +2,26 @@
 :root {
   --press: 65ms;
   --fast: 110ms;
-  --standard: 170ms;
+  --standard: 160ms;
   --layout: 210ms;
-  --panel: 240ms;
+  --panel: 220ms;
   --out: cubic-bezier(0.2, 0.78, 0.2, 1);
   --in: cubic-bezier(0.35, 0, 0.8, 0.4);
 }
 
-:where(button, summary, a, .button, .tab, .ws-tab, .tree-row, .divider, .row) {
+:where(
+  button,
+  summary,
+  a,
+  .button,
+  .tab,
+  .ws-tab,
+  .tree-row,
+  .divider,
+  .row,
+  .drag-handle,
+  .project-row
+) {
   transition:
     background-color var(--fast) var(--out),
     color var(--fast) var(--out),
@@ -56,6 +68,13 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   :where(button, .button, summary):not(
+      .row-title,
+      .path,
+      .reminder-row,
+      .line,
+      .tree-note,
+      .record-row,
+      [data-sort-handle],
       :disabled,
       .scrim,
       .veil,
@@ -73,6 +92,16 @@
   :where(
     .review-card > [role="alert"],
     .capture-alternatives,
+    .capture-inline,
+    .sync-banner,
+    .record-moves,
+    .section-heading:has([aria-expanded="true"]) + div:not([hidden]),
+    .record-day > div:not([hidden]),
+    .reader section,
+    .workspace-search > [aria-live],
+    .inspector > .subtabs ~ h3,
+    .detail-actions,
+    .journal-editor,
     .tree-record-list,
     .tree li > ul,
     .editor,
@@ -88,20 +117,29 @@
   ) {
     animation: ui-reveal var(--standard) var(--out);
   }
-  :where(.ws-tab, .tab, .pane:not([hidden]), .knowledge-settings) {
+  :where(
+    .ws-tab,
+    .tab,
+    .pane:not([hidden]),
+    .knowledge-settings,
+    .hit,
+    .content > .markdown,
+    .reader > ul,
+    .reader [role="alert"],
+    .document-source + .actions
+  ) {
     animation: ui-fade var(--fast) var(--out);
   }
   :where(.toast, .feedback) {
     animation: ui-notice var(--standard) var(--out);
   }
-  :where(.check-ring svg, .motion-number) {
+  :where(.check-ring.square svg, .motion-number) {
     animation: ui-mark var(--standard) var(--out);
   }
   :where(dialog[open]) {
     animation: ui-dialog var(--standard) var(--out);
   }
-  dialog[open]::backdrop,
-  :where(.veil, .scrim) {
+  dialog[open]::backdrop {
     animation: ui-fade var(--standard) var(--out);
   }
   :where(.main-body > .inspector, .inspect-wrap) {
@@ -111,6 +149,17 @@
     --direction: -1;
     animation: ui-panel var(--layout) var(--out);
   }
+  :where(.reminder-row, .line, .tree-note, .record-row):active {
+    background-color: var(--tint);
+  }
+  :where(details[open]:not(.row-menu))::details-content {
+    animation: ui-fade var(--fast) var(--out);
+  }
+  :is(.veil, .scrim) {
+    transition:
+      opacity var(--standard) var(--out),
+      visibility var(--standard);
+  }
   :where(.pending-label, .delayed-status) {
     animation: ui-fade var(--fast) var(--out) 150ms backwards;
   }
@@ -119,6 +168,10 @@
       ui-notice var(--standard) var(--out),
       ui-notice var(--fast) var(--in) calc(var(--lifetime) - var(--fast))
         reverse forwards;
+  }
+  :is(.feedback, .toast)[data-paused],
+  [data-paused] .notice-timer {
+    animation-play-state: paused;
   }
   .notice-timer {
     display: block;
@@ -181,7 +234,10 @@
 
 /* Never interpolate direct manipulation, including its drop targets. */
 [data-planner-drag] :is(.row, button, .date-badge),
-[data-resizing] .divider {
+[data-resizing] > .divider,
+[data-sorting],
+[data-insert],
+[data-sorting] button {
   transition: none;
   scale: none;
 }
@@ -189,6 +245,7 @@
   *,
   *::before,
   *::after,
+  details::details-content,
   dialog::backdrop {
     transition: none !important;
     animation: none !important;

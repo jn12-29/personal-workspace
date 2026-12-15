@@ -5,7 +5,12 @@ import {
   rearrange,
   type Placement,
 } from "../../../../packages/ui/sort.ts";
-import { GripVertical, ChevronDown } from "lucide-react";
+import {
+  GripVertical,
+  ChevronDown,
+  ChevronRight,
+  NotebookPen,
+} from "lucide-react";
 import { recordHeading } from "../../shared/model.ts";
 import {
   startTransition,
@@ -24,7 +29,13 @@ import type { PlannerRecord, RecordScope } from "../../shared/records.ts";
 import { useResource } from "../resource.ts";
 import { pathText } from "../selectors.ts";
 import { useWorkspace, workspace, type Pending } from "../workspace.ts";
-import { Capture, Confirm, Empty, SectionToggle } from "./primitives.tsx";
+import {
+  Capture,
+  Confirm,
+  Empty,
+  SectionToggle,
+  Section,
+} from "./primitives.tsx";
 
 export type RecordPreview = PlannerRecord & {
   excerpt?: string;
@@ -322,7 +333,7 @@ function LinkedRows({
                   record.occurredOn ??
                     localDay(new Date(record.createdAt), timezone),
                 )}{" "}
-                · {relationLabel(record, itemId)}
+                {!compact && " · " + relationLabel(record, itemId)}
                 {record.archived
                   ? " · 已封存"
                   : record.remindOnHome
@@ -360,7 +371,16 @@ function LinkedRows({
   );
 }
 
+function reminderDate(day: string, today: string) {
+  if (day === today) return "今天";
+  return prettyDate(
+    day,
+    day.slice(0, 4) === today.slice(0, 4) ? { year: undefined } : {},
+  );
+}
+
 export function Records({
+  reminders,
   scope,
   itemId,
   timezone,
@@ -370,6 +390,7 @@ export function Records({
   empty = true,
 }: {
   scope: RecordScope;
+  reminders?: { today: string; expanded: boolean; toggle: () => void };
   itemId?: string;
   timezone: string;
   open: (id: string) => void;
@@ -414,7 +435,7 @@ export function Records({
       if (scope === "home") return record.remindOnHome;
       return true;
     });
-  const days = Map.groupBy(direct ? [] : list, ({ createdAt }) =>
+  const days = Map.groupBy(direct || reminders ? [] : list, ({ createdAt }) =>
     localDay(new Date(createdAt), timezone),
   );
   const renderRows = (records: RecordPage["rows"]) =>
@@ -432,7 +453,7 @@ export function Records({
             {record.occurredOn && ` · 发生于 ${record.occurredOn}`}
             {record.archived
               ? " · 已封存"
-              : scope !== "home" && record.remindOnHome && " · 首页提醒"}
+              : record.remindOnHome && " · 首页提醒"}
             {state.syncing.has(record.id) && " · 待同步"}
           </span>
         </button>
@@ -454,7 +475,39 @@ export function Records({
       {!list.length && resource.data && empty && (
         <Empty>这里暂时没有记录。</Empty>
       )}
-      {direct && itemId ? (
+      {reminders ? (
+        list.map((record) => {
+          const created = localDay(new Date(record.createdAt), timezone);
+          const title = recordHeading(record.body);
+          return (
+            <button
+              key={record.id}
+              className="reminder-row"
+              onClick={() => open(record.id)}
+            >
+              <NotebookPen aria-hidden />
+              <span>
+                <span className="reminder-title">{title}</span>
+                {record.occurredOn && (
+                  <span className="record-meta">
+                    发生于 {reminderDate(record.occurredOn, reminders.today)}
+                  </span>
+                )}
+                {record.source === "agent" && (
+                  <span className="record-meta">Agent</span>
+                )}
+                {state.syncing.has(record.id) && (
+                  <span className="pending-label">待同步</span>
+                )}
+              </span>
+              <time dateTime={created} title={"记录于 " + prettyDate(created)}>
+                {reminderDate(created, reminders.today)}记录
+              </time>
+              <ChevronRight aria-hidden />
+            </button>
+          );
+        })
+      ) : direct && itemId ? (
         <LinkedRows
           compact={compact}
           itemId={itemId}
@@ -473,15 +526,18 @@ export function Records({
       {resource.tail}
     </div>
   );
-  if (scope !== "home") return content;
+  if (!reminders) return content;
   if (!list.length && !resource.tail && !resource.error) return null;
+  const remaining = resource.data ? resource.data.total - fromServer.length : 0;
   return (
-    <section className="section" aria-labelledby="home-record-reminders">
-      <div className="section-heading">
-        <h2 id="home-record-reminders">随想提醒</h2>
-      </div>
+    <Section
+      title="随想提醒"
+      count={list.length + remaining}
+      open={reminders.expanded}
+      toggle={reminders.toggle}
+    >
       {content}
-    </section>
+    </Section>
   );
 }
 
@@ -550,6 +606,17 @@ export function RecordDetail({
   const [link, setLink] = useState("");
   const [derive, setDerive] = useState<string>();
   const [parent, setParent] = useState("");
+  const [discard, setDiscard] = useState<"close" | "cancel">();
+  function stopEditing(action: "close" | "cancel") {
+    if (
+      edit &&
+      (edit.body !== edit.original.body ||
+        edit.occurredOn !== (edit.original.occurredOn ?? ""))
+    ) {
+      setDiscard(action);
+    } else if (action === "close") close();
+    else setEdit(undefined);
+  }
   const [deleting, setDeleting] = useState(false);
   const [copySource, setCopySource] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -579,7 +646,8 @@ export function RecordDetail({
         <button
           className="icon-button mobile-focus"
           aria-label="关闭记录"
-          onClick={close}
+          disabled={saving}
+          onClick={() => stopEditing("close")}
         >
           <X />
         </button>
@@ -590,7 +658,9 @@ export function RecordDetail({
             找不到该记录，重试
           </button>
         ) : (
-          <p role="status">正在读取记录…</p>
+          <p className="delayed-status" role="status">
+            正在读取记录…
+          </p>
         ))}
       {record && (
         <>
@@ -627,6 +697,8 @@ export function RecordDetail({
                   正文
                   <textarea
                     data-dialog-focus
+                    autoFocus
+                    readOnly={saving}
                     rows={9}
                     value={edit.body}
                     onChange={(event) =>
@@ -638,6 +710,7 @@ export function RecordDetail({
                   发生日期
                   <input
                     type="date"
+                    readOnly={saving}
                     value={edit.occurredOn}
                     onChange={(event) =>
                       setEdit({ ...edit, occurredOn: event.target.value })
@@ -651,7 +724,8 @@ export function RecordDetail({
                   <button
                     type="button"
                     className="button quiet"
-                    onClick={() => setEdit(undefined)}
+                    disabled={saving}
+                    onClick={() => stopEditing("cancel")}
                   >
                     取消
                   </button>
@@ -917,37 +991,55 @@ export function RecordDetail({
               </div>
             </section>
           ) : null}
-          <footer className="detail-footer">
-            {record.deletedAt ? (
-              <>
-                <button
-                  className="button quiet"
-                  onClick={() => void send({ kind: "recordRestore", id })}
-                >
-                  恢复
-                </button>
+          {!edit && (
+            <footer className="detail-footer">
+              {record.deletedAt ? (
+                <>
+                  <button
+                    className="button quiet"
+                    onClick={() => void send({ kind: "recordRestore", id })}
+                  >
+                    恢复
+                  </button>
+                  <button
+                    className="button quiet destructive"
+                    onClick={() => setDeleting(true)}
+                  >
+                    永久删除
+                  </button>
+                </>
+              ) : (
                 <button
                   className="button quiet destructive"
-                  onClick={() => setDeleting(true)}
+                  onClick={async () => {
+                    if (await send({ kind: "recordTrash", id })) close();
+                  }}
                 >
-                  永久删除
+                  移入回收站
                 </button>
-              </>
-            ) : (
-              <button
-                className="button quiet destructive"
-                onClick={async () => {
-                  if (await send({ kind: "recordTrash", id })) close();
-                }}
-              >
-                移入回收站
-              </button>
-            )}
-          </footer>
+              )}
+            </footer>
+          )}
           {error && (
             <p className="field-error" role="alert">
               {error}
             </p>
+          )}
+          {discard && (
+            <Confirm
+              title="放弃修改"
+              text="未保存的正文和发生日期将丢失。"
+              action="放弃修改"
+              danger
+              close={() => setDiscard(undefined)}
+              confirm={() => {
+                if (discard === "close") close();
+                else {
+                  setEdit(undefined);
+                  setDiscard(undefined);
+                }
+              }}
+            />
           )}
           {deleting && (
             <Confirm

@@ -182,14 +182,13 @@ export function Capture({
         className={"capture " + (!global ? "capture-inline" : "")}
         onSubmit={(event: FormEvent) => void submit(event)}
       >
-        {global && <Plus className="muted" aria-hidden />}
         <textarea
           ref={input}
           id={global ? "quick-capture" : undefined}
           aria-label={label}
           placeholder={
             global || recordFor
-              ? "记下任何事情…"
+              ? "记下想法或待办…"
               : parentId
                 ? "添加子事项…"
                 : "新事项…"

@@ -122,37 +122,44 @@ function Reader() {
             onCompositionStart={() => compose(true)}
             onCompositionEnd={() => compose(false)}
             value={q}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              if (e.key === "Escape") setQ("");
+              if (e.key === "Enter" && !pending && !error)
+                document
+                  .querySelector<HTMLAnchorElement>(".reader section a")
+                  ?.click();
+            }}
             onChange={(e) => setQ(e.target.value)}
           />
-          {error ? null : pending || composing ? (
-            <p role="status" className="delayed-status">
-              正在查找…
-            </p>
-          ) : (
-            <>
-              {catalog.topics.length > 0 && (
-                <section>
-                  <h2>专题</h2>
-                  {catalog.topics.map((t) => (
-                    <p key={t.id}>
-                      <a href={"/t/" + t.id}>{t.title}</a>
-                    </p>
-                  ))}
-                </section>
-              )}
+          <div aria-busy={pending || composing}>
+            {pending && !error && !composing && (
+              <p role="status" className="delayed-status catalog-pending">
+                正在查找…
+              </p>
+            )}
+            {catalog.topics.length > 0 && (
               <section>
-                <h2>文章</h2>
-                {catalog.articles.map((n) => (
-                  <p key={n.id}>
-                    <a href={"/n/" + n.id}>{n.title}</a>
+                <h2>专题</h2>
+                {catalog.topics.map((t) => (
+                  <p key={t.id}>
+                    <a href={"/t/" + t.id}>{t.title}</a>
                   </p>
                 ))}
-                {!catalog.articles.length && (
-                  <p>{q.trim() ? "没有匹配的文章" : "暂无公开文章"}</p>
-                )}
               </section>
-            </>
-          )}
+            )}
+            <section>
+              <h2>文章</h2>
+              {catalog.articles.map((n) => (
+                <p key={n.id}>
+                  <a href={"/n/" + n.id}>{n.title}</a>
+                </p>
+              ))}
+              {!catalog.articles.length && !pending && !composing && !error && (
+                <p>{q.trim() ? "没有匹配的文章" : "暂无公开文章"}</p>
+              )}
+            </section>
+          </div>
         </>
       ) : error ? null : (
         <p className="delayed-status" role="status">

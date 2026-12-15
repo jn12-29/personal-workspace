@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useSearch } from "../../../packages/ui/search.ts";
+import { useState } from "react";
 import { Search } from "lucide-react";
 import { note, plan } from "./layout.ts";
 import type { search } from "../server/queries.ts";
@@ -6,36 +7,30 @@ import type { search } from "../server/queries.ts";
 const labels = { item: "事项", record: "随想", note: "笔记" };
 export function WorkspaceSearch({ open }: { open: (key: string) => void }) {
   const [text, setText] = useState("");
-  const [results, setResults] = useState<ReturnType<typeof search>>();
-  const [error, setError] = useState(false);
-  const q = text.trim();
-  useEffect(() => {
-    if (!q) return;
-    const abort = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch(
-          "/api/search/workspace?q=" + encodeURIComponent(q),
-          { signal: abort.signal },
-        );
-        if (!res.ok) throw Error();
-        const data = await res.json();
-        if (!abort.signal.aborted) setResults(data);
-      } catch {
-        if (!abort.signal.aborted) setError(true);
-      }
-    }, 180);
-    return () => {
-      clearTimeout(timer);
-      abort.abort();
-    };
-  }, [q]);
-  function change(value: string) {
-    if (value.trim() !== q) {
-      setError(false);
-      setResults(undefined);
-    }
-    setText(value);
+  const [composing, compose] = useState(false);
+  const { results, failure, pending, retry, submit } = useSearch<
+    ReturnType<typeof search>[number]
+  >(
+    text,
+    composing,
+    async (q, signal) => {
+      const res = await fetch(
+        "/api/search/workspace?q=" + encodeURIComponent(q),
+        { signal },
+      );
+      if (!res.ok) throw Error();
+      return res.json();
+    },
+    visit,
+  );
+  function visit({ kind, id }: ReturnType<typeof search>[number]) {
+    open(
+      kind === "note"
+        ? note(id)
+        : kind === "record"
+          ? plan({ view: "inbox", record: id })
+          : plan({ view: "tree", item: id }),
+    );
   }
   return (
     <section className="workspace-search">
@@ -46,37 +41,38 @@ export function WorkspaceSearch({ open }: { open: (key: string) => void }) {
           aria-label="搜索工作区"
           placeholder="搜索事项、随想和笔记"
           value={text}
-          onChange={(e) => change(e.target.value)}
+          onCompositionStart={() => compose(true)}
+          onCompositionEnd={() => compose(false)}
+          onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Escape") change("");
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+            if (e.key === "Escape") setText("");
+            if (e.key === "Enter") submit(e.currentTarget);
           }}
         />
       </label>
-      {q && (
-        <div aria-live="polite">
-          {error ? (
-            <p>无法搜索，请重新输入。</p>
-          ) : !results ? (
-            <p className="delayed-status">正在搜索…</p>
-          ) : !results.length ? (
-            <p>没有匹配的内容。</p>
+      {!!text.trim() && (
+        <div aria-live="polite" aria-busy={pending && !failure}>
+          {failure ? (
+            <p role="alert">
+              {failure} <button onClick={retry}>重试</button>
+            </p>
+          ) : !results?.length ? (
+            pending ? (
+              <p className="delayed-status">正在搜索…</p>
+            ) : (
+              <p>没有匹配的内容。</p>
+            )
           ) : (
-            results.map(({ kind, id, title }) => (
+            results.map((result) => (
               <button
                 className="line"
-                key={kind + id}
-                onClick={() =>
-                  open(
-                    kind === "note"
-                      ? note(id)
-                      : kind === "record"
-                        ? plan({ view: "inbox", record: id })
-                        : plan({ view: "tree", item: id }),
-                  )
-                }
+                disabled={pending}
+                key={result.kind + result.id}
+                onClick={() => visit(result)}
               >
-                <small>{labels[kind]}</small>
-                <span>{title}</span>
+                <small>{labels[result.kind]}</small>
+                <span>{result.title}</span>
               </button>
             ))
           )}

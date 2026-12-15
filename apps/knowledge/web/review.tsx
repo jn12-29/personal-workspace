@@ -2,7 +2,7 @@ import { SuggestionEditor, operationName } from "./suggestion-editor.tsx";
 import React, { useEffect, useState } from "react";
 import type { Suggestion } from "../shared/model.ts";
 import { request, type Run, type Review } from "./client.ts";
-import { Diff } from "./components.tsx";
+import { Diff, useConfirm } from "./components.tsx";
 function value(s: Suggestion, side: "before" | "after", data: Review) {
   const n = s[side];
   if (!n) return "";
@@ -52,6 +52,7 @@ export function ReviewPane({
   run: Run;
   report: (s: string) => void;
 }) {
+  const confirm = useConfirm();
   const [busy, setBusy] = useState(false),
     [failed, fail] = useState(false),
     [attempt, retry] = useState(0);
@@ -103,7 +104,10 @@ export function ReviewPane({
       const count = (preview.result as string[]).length;
       if (
         count > selected.length &&
-        !confirm("包含依赖后共 " + count + " 项，继续处理？")
+        !(await confirm(
+          "继续处理",
+          "包含依赖后共 " + count + " 项，继续处理？",
+        ))
       )
         return;
       await run(payload, false, data);

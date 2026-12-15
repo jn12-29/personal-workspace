@@ -12,6 +12,7 @@
   --on-accent: #fff;
   --tint: #e8edf9;
   --good: #267752;
+  --warning: #93510b;
   --danger: #a82f36;
   --shadow: 0 14px 46px #252b302b;
   font-family:
@@ -31,6 +32,7 @@
   --on-accent: #161917;
   --tint: #293448;
   --good: #84c8a6;
+  --warning: #efbb7c;
   --danger: #ff9da2;
   --shadow: 0 14px 46px #0008;
 }
@@ -48,6 +50,7 @@
     --on-accent: #161917;
     --tint: #293448;
     --good: #84c8a6;
+    --warning: #efbb7c;
     --danger: #ff9da2;
     --shadow: 0 14px 46px #0008;
   }

@@ -17,6 +17,8 @@ export async function services(loopbackProxyOrigins: string[] = []) {
     kind: "recordCreate",
     id: crypto.randomUUID(),
     body: "文献讨论要点",
+    occurredOn: "2027-01-26",
+    remindOnHome: true,
     links: [{ itemId: pid, role: "related" }],
   });
   db.close();

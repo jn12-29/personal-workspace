@@ -2,7 +2,7 @@ import { ThemeSelector, type Theme } from "../../../packages/ui/theme.tsx";
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight, Copy, Download } from "lucide-react";
 import { request } from "./client.ts";
-import { Modal } from "./components.tsx";
+import { Modal, useConfirm } from "./components.tsx";
 import pkg from "../package.json" with { type: "json" };
 
 const documents = [
@@ -12,6 +12,7 @@ const documents = [
 ] as const;
 
 function DocumentEditor({ file, close }: { file: string; close: () => void }) {
+  const confirm = useConfirm();
   const [body, setBody] = useState("");
   const [original, setOriginal] = useState("");
   const [version, setVersion] = useState("");
@@ -55,8 +56,12 @@ function DocumentEditor({ file, close }: { file: string; close: () => void }) {
   return (
     <Modal
       title={file}
-      close={() => {
-        if (!busy && (body === original || confirm("放弃未保存的文件修改？")))
+      close={async () => {
+        if (
+          !busy &&
+          (body === original ||
+            (await confirm("放弃修改", "「" + file + "」的未保存修改将丢失。")))
+        )
           close();
       }}
     >

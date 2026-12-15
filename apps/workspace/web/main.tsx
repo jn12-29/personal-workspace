@@ -1,7 +1,8 @@
+import { useListMotion } from "../../../packages/ui/list-motion.ts";
 import { useSort, rearrange } from "../../../packages/ui/sort.ts";
-import { Divider, columns } from "./divider.tsx";
+import { Divider, columns, defaultSidebar } from "./divider.tsx";
 import { Preferences } from "./settings.tsx";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import {
   House,
@@ -84,12 +85,12 @@ function Startup() {
           </button>
         </>
       ) : (
-        <p>正在连接工作区…</p>
+        <p className="delayed-status">正在连接工作区…</p>
       )}
     </main>
   );
 }
-const compactSplit = matchMedia("(max-width: 1060px)");
+const compactSplit = matchMedia("(max-width: 1110px)");
 const narrow = matchMedia("(max-width: 800px)");
 const planner = plan({ view: "plan" });
 const read = (key: string) => readRoute(key.slice(7));
@@ -120,7 +121,8 @@ function Shell({ origins }: { origins: Origins }) {
     [small, size] = useState(narrow.matches),
     [compact, setCompact] = useState(compactSplit.matches),
     [drawer, show] = useState(false);
-  const { current, tabs, panel, other, ratio } = layout;
+  const { current, tabs, panel, other } = layout;
+  const tabStrip = useListMotion(tabs, true);
   const tabSort = useSort(
     (move) =>
       set((l) => ({ ...l, tabs: rearrange(l.tabs, move, (key) => key) })),
@@ -246,9 +248,24 @@ function Shell({ origins }: { origins: Origins }) {
           (r.view === "review" ? "回顾" : "规划设置")))
     );
   }
+  const tabTitle = title(current);
+  useEffect(() => {
+    document.title = tabTitle + " · Workspace";
+  }, [tabTitle]);
   const external = "/#" + current;
   const overlay = small || (two && compact);
   const showSide = !!panel && (!overlay || drawer);
+  const sidebarWidth = layout.sidebar ?? defaultSidebar;
+  const [windowWidth, setWidth] = useState(innerWidth);
+  useEffect(() => {
+    const resize = () => setWidth(innerWidth);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  const panesWidth =
+    windowWidth - 62 - 5 - (showSide && !overlay ? sidebarWidth + 1 : 0);
+  const minimum = two ? Math.max(32, Math.ceil(32000 / panesWidth)) : 32;
+  const ratio = Math.max(minimum, Math.min(layout.ratio, 100 - minimum));
   const icons = [
     ["home", "首页", House],
     ["projects", "项目", FolderTree],
@@ -262,6 +279,23 @@ function Shell({ origins }: { origins: Origins }) {
     <div
       className="workspace"
       onKeyDown={(e) => {
+        if (
+          (e.metaKey || e.ctrlKey) &&
+          e.key.toLowerCase() === "k" &&
+          !e.nativeEvent.isComposing &&
+          current === "home" &&
+          !document.querySelector("dialog[open]")
+        ) {
+          e.preventDefault();
+          show(false);
+          requestAnimationFrame(() =>
+            document
+              .querySelector<HTMLInputElement>(
+                ".pane.selected .workspace-search input",
+              )
+              ?.select(),
+          );
+        }
         if (
           e.key === "Escape" &&
           overlay &&
@@ -277,11 +311,7 @@ function Shell({ origins }: { origins: Origins }) {
       }}
     >
       <nav className="ws-rail" aria-label="应用">
-        <div className="mark" title="Workspace">
-          <i />
-          <i />
-          <i />
-        </div>
+        <img className="mark" src="/workspace.svg" alt="Workspace" />
         {icons.map(([id, label, Icon]) => (
           <button
             key={id}
@@ -296,7 +326,7 @@ function Shell({ origins }: { origins: Origins }) {
                 set({ ...select(layout, id), panel: "" });
                 show(false);
               } else if (panel === id && showSide) {
-                set({ ...layout, panel: "" });
+                if (!overlay) set({ ...layout, panel: "" });
                 show(false);
               } else switchPanel(id);
             }}
@@ -315,14 +345,14 @@ function Shell({ origins }: { origins: Origins }) {
             aria-expanded={showSide}
             onClick={() => {
               if (showSide) {
-                set({ ...layout, panel: "" });
+                if (!overlay) set({ ...layout, panel: "" });
                 show(false);
               } else switchPanel(panel || kind || "projects");
             }}
           >
             <PanelLeft />
           </button>
-          <div className="ws-tabs">
+          <div ref={tabStrip} className="ws-tabs">
             {tabs.map((key) => {
               const Icon =
                 key === "home"
@@ -416,16 +446,21 @@ function Shell({ origins }: { origins: Origins }) {
             </button>
           )}
         </header>
-        <div className={overlay ? "work overlay-nav" : "work"}>
-          {overlay && showSide && (
+        <div
+          className={overlay ? "work overlay-nav" : "work"}
+          style={{ "--sidebar": sidebarWidth + "px" } as CSSProperties}
+        >
+          {overlay && (
             <button
               className="veil"
+              inert={!showSide}
               aria-label="关闭导航"
               onClick={closeDrawer}
             />
           )}
           <aside
             className="ws-side"
+            aria-label="应用导航"
             hidden={!showSide && !overlay}
             inert={!showSide}
           >
@@ -437,7 +472,6 @@ function Shell({ origins }: { origins: Origins }) {
             )}
             {panel === "planner" && (
               <>
-                <h2>规划</h2>
                 {[
                   ...navigation,
                   ["review", "回顾", FileText] as const,
@@ -465,6 +499,13 @@ function Shell({ origins }: { origins: Origins }) {
               className="ws-knowledge slot"
             />
           </aside>
+          {showSide && !overlay && (
+            <Divider
+              sidebar
+              ratio={sidebarWidth}
+              commit={(sidebar) => set((l) => ({ ...l, sidebar }))}
+            />
+          )}
           <div
             className="panes"
             inert={overlay && showSide}
@@ -570,6 +611,7 @@ function Shell({ origins }: { origins: Origins }) {
             })}
             {two && (
               <Divider
+                minimum={minimum}
                 ratio={ratio}
                 commit={(next) => set((l) => ({ ...l, ratio: next }))}
               />

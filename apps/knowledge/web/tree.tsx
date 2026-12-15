@@ -123,7 +123,11 @@ export function Tree({
             ) : (
               <span className="spacer" />
             )}
-            <button className="tree-note" onClick={() => open(n.id)}>
+            <button
+              className="tree-note"
+              title={n.title}
+              onClick={() => open(n.id)}
+            >
               {has ? <Folder /> : <FileText />}
               <span>{n.title}</span>
             </button>

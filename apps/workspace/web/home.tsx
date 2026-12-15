@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import {
   attentionRows,
+  dateLabel,
   reminders,
   childrenByParent,
 } from "../../planner/web/selectors.ts";
@@ -86,6 +87,15 @@ export function Home({
           <p>今天没有待处理的事项。</p>
         ) : (
           tasks.slice(0, 8).map((i) => {
+            const [flag] = reminders(i, today);
+            const field =
+              flag === 2
+                ? "followupDate"
+                : flag >= 3
+                  ? "plannedDate"
+                  : i.dueDate
+                    ? "dueDate"
+                    : "plannedDate";
             const needsReview =
               (groups.get(i.id) ?? []).some(active) ||
               i.lifecycle === "waiting";
@@ -108,11 +118,7 @@ export function Home({
                 <button className="line" onClick={detail}>
                   <span>{i.title}</span>
                   <small>
-                    {i.dueDate
-                      ? i.dueDate + " 截止"
-                      : i.attention === "now"
-                        ? "当前"
-                        : "提醒"}
+                    {i[field] ? dateLabel(field, i[field], today) : "当前"}
                   </small>
                 </button>
               </div>

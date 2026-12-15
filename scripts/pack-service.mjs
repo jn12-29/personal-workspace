@@ -45,7 +45,8 @@ const entries = [
   base + "/tests",
   base + "/playwright.config.ts",
 ];
-if (app === "knowledge") entries.push(base + "/reader-dist", base + "/reader");
+if (app === "knowledge")
+  entries.push(base + "/reader-dist", base + "/reader", base + "/public");
 else if (app === "planner")
   entries.push(
     ...["LICENSE", "SECURITY.md", "CONTRIBUTING.md", "scripts"].map(
