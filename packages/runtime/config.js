@@ -4,7 +4,7 @@ import { BlockList, isIP } from "node:net";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
 import { parse } from "yaml";
-import { workspaceStorage } from "./workspace.js";
+import { defaultRetention, workspaceStorage } from "./workspace.js";
 import { normalizeIp } from "./access.js";
 
 const tailscaleAddresses = new BlockList();
@@ -185,9 +185,7 @@ export function productionConfig({
       );
     }
     const retention = {
-      daily: 30,
-      weekly: 12,
-      monthly: 12,
+      ...defaultRetention,
       ...storage.retention,
     };
     for (const key of ["daily", "weekly", "monthly"]) {

@@ -46,16 +46,18 @@ test("Default windows expire by calendar age even with sparse history and always
   const now = "2026-12-14T03:00:00Z";
   const records = points(
     now,
-    "2026-11-15T01:00:00Z",
-    "2026-11-14T01:00:00Z",
-    "2026-09-28T01:00:00Z",
-    "2026-09-27T01:00:00Z",
+    "2026-12-13T01:00:00Z",
+    "2026-12-07T16:00:00Z", // First retained day in Shanghai
+    "2026-12-07T15:59:59Z",
+    "2026-11-30T01:00:00Z",
+    "2026-11-22T16:00:00Z", // Start of the fourth week
+    "2026-11-22T15:59:59Z",
     "2026-01-01T00:00:00Z",
     "2025-12-01T00:00:00Z",
   );
   assert.deepEqual(
     retainedPoints(records, now).map((p) => p.name),
-    ["0", "1", "3", "5"],
+    ["0", "1", "2", "4", "5", "7"],
   );
   assert.deepEqual(retainedPoints(records.slice(-1), now), records.slice(-1));
 });

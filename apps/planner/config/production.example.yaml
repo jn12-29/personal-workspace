@@ -24,6 +24,6 @@ storage:
   backupDir: null
   # syncDir: /absolute/path/to/completed-snapshot-sync
   retention:
-    daily: 30
-    weekly: 12
+    daily: 7
+    weekly: 4
     monthly: 12
