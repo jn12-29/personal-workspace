@@ -59,14 +59,7 @@ async function combine(planner: string, knowledge: string) {
 }
 
 if (action === "backup") {
-  console.log(
-    (
-      await backupDatabase(
-        storage,
-        process.env.WORKSPACE_BACKUP_STATUS ? "scheduled" : "manual",
-      )
-    ).path,
-  );
+  console.log((await backupDatabase(storage)).path);
 } else {
   if (action === "combine" && first && second) await combine(first, second);
   else if (action === "restore" && first) {

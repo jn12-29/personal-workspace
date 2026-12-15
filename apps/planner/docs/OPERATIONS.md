@@ -66,7 +66,7 @@ CLI 使用相同的生产地址。 [Personal Agent 接入](AGENT_GUIDE.md)
 
 ## macOS 后台运行
 
-Mac mini 使用[统一生产发布](../../../docs/OPERATIONS.md#服务升级)。仅单独安装 Planner 时生成独立系统任务，参数依次为专用非交互账户、受保护 Node、发行根目录、配置和输出 plist。
+单独安装 Planner 时可生成独立系统任务，参数依次为专用非交互账户、受保护 Node、发行根目录、配置和输出 plist。
 
 ```sh
 node deploy/macos/launchd.mjs _planner /absolute/bin/node /absolute/current /absolute/config.yaml /absolute/output.plist
@@ -86,7 +86,7 @@ npm run --silent export -- json > personal-planner.json
 npm run --silent export -- markdown > personal-planner.md
 ```
 
-[SQLite 在线备份](https://www.sqlite.org/backup.html)通过完整性检查后按 SHA-256 去重。每个目录包含 `workspace.sqlite` 和 `manifest.json`。默认使用 [Workspace 的上海日历保留策略](../../../docs/OPERATIONS.md#快照如何保留)，独立部署可通过 `storage.retention` 调整窗口。配置 `syncDir` 时另行复制快照目录，界面显示本地复制结果。Workspace 的网盘任务由基础设施独立调度。
+[SQLite 在线备份](https://www.sqlite.org/backup.html)通过完整性检查后按 SHA-256 去重。每个目录包含 `workspace.sqlite` 和 `manifest.json`。默认使用 [Workspace 的上海日历保留策略](../../../docs/OPERATIONS.md#快照如何保留)，独立部署可通过 `storage.retention` 调整窗口。配置 `syncDir` 时另行复制快照目录，界面显示本地复制结果。
 
 ### 完整恢复
 

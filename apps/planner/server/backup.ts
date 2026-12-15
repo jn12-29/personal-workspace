@@ -1,8 +1,6 @@
-import { setTimeout as delay } from "node:timers/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import {
-  chmod,
   access,
   cp,
   link,
@@ -34,8 +32,6 @@ import { importJson } from "./export.ts";
 export interface Storage {
   dataDir: string;
   backupDir: string;
-  statusFile?: string;
-  requestFile?: string;
   syncDir?: string;
   retention?: { daily: number; weekly: number; monthly: number };
 }
@@ -47,7 +43,7 @@ const emptyStatus: BackupStatus = {
 };
 const namePrefix = "workspace-";
 const statusFile = (storage: Storage) =>
-  storage.statusFile ?? join(storage.dataDir, "backup-status.json");
+  join(storage.dataDir, "backup-status.json");
 const manifestSchema = z.strictObject({
   format: z.literal("xu.sqlite"),
   version: z.literal(1),
@@ -76,7 +72,6 @@ async function saveStatus(storage: Storage, value: BackupStatus) {
   const temporary = statusFile(storage) + "." + randomUUID();
   try {
     await writeFile(temporary, JSON.stringify(value), { mode: 0o600 });
-    if (storage.statusFile) await chmod(temporary, 0o644);
     await rename(temporary, statusFile(storage));
   } finally {
     await rm(temporary, { force: true });
@@ -89,13 +84,17 @@ async function hash(path: string) {
   return value.digest("hex");
 }
 
-async function snapshot(sourcePath: string, target: string) {
+async function copyDatabase(sourcePath: string, target: string) {
   const source = openDatabase(sourcePath, true);
   try {
     await backup(source, target);
   } finally {
     source.close();
   }
+}
+
+async function snapshot(sourcePath: string, target: string) {
+  await copyDatabase(sourcePath, target);
   const output = openDatabase(target);
   try {
     output.exec("PRAGMA journal_mode = DELETE");
@@ -240,24 +239,6 @@ async function copySnapshot(path: string, syncDir: string) {
 const issue = (error: unknown) =>
   (error as NodeJS.ErrnoException).code ?? "BACKUP_FAILED";
 
-// launchd watches a fixed file. The application cannot choose a source,
-// destination or retention policy, and never opens the backup archive.
-export async function requestBackup(storage: Storage) {
-  if (!storage.requestFile) return backupDatabase(storage);
-  const before = await stat(statusFile(storage)).catch(() => null);
-  await writeFile(storage.requestFile, "backup");
-  for (let i = 0; i < 120; i++) {
-    await delay(250);
-    const current = await stat(statusFile(storage)).catch(() => null);
-    if (current && current.ino !== before?.ino) {
-      const result = await backupStatus(storage);
-      if (result.lastError) throw Error("Backup failed");
-      return result;
-    }
-  }
-  throw Error("Backup worker did not respond");
-}
-
 export async function backupDatabase(
   storage: Storage,
   reason: Reason = "manual",
@@ -306,6 +287,50 @@ export async function backupDatabase(
   }
 }
 
+export function createBackups(storage: Storage) {
+  const hour = 60 * 60 * 1000;
+  let timer: NodeJS.Timeout | undefined;
+  let checking: Promise<void> | undefined;
+  let active: ReturnType<typeof backupDatabase> | undefined;
+
+  function run(reason: "manual" | "scheduled") {
+    return (active ??= backupDatabase(storage, reason).finally(() => {
+      active = undefined;
+    }));
+  }
+
+  async function check() {
+    try {
+      const { lastSuccess } = await backupStatus(storage);
+      if (!lastSuccess || Date.now() - Date.parse(lastSuccess) >= 24 * hour)
+        await run("scheduled");
+    } catch (error) {
+      console.error("Scheduled backup failed:", issue(error));
+    }
+  }
+
+  function tick() {
+    return (checking ??= check().finally(() => {
+      checking = undefined;
+    }));
+  }
+
+  return {
+    status: () => backupStatus(storage),
+    manual: () => run("manual"),
+    start() {
+      timer = setInterval(tick, hour);
+      timer.unref();
+      return tick();
+    },
+    async stop() {
+      clearInterval(timer);
+      await checking;
+      await active?.catch(() => {});
+    },
+  };
+}
+
 export async function restoreDatabase(
   storage: Storage,
   input: string,
@@ -320,17 +345,23 @@ export async function restoreDatabase(
   );
   try {
     const staged = join(directory, databaseFile);
-    if ((await stat(input)).isDirectory()) {
-      const manifest = manifestSchema.parse(
-        JSON.parse(await readFile(join(input, "manifest.json"), "utf8")),
-      );
-      const source = join(input, databaseFile);
-      await cp(source, staged);
-      if ((await hash(staged)) !== manifest.hash)
-        throw new Error("Snapshot checksum does not match.");
+    const directoryInput = (await stat(input)).isDirectory();
+    if (directoryInput || workspace) {
+      let expectedVersion: number | undefined;
+      if (directoryInput) {
+        const manifest = manifestSchema.parse(
+          JSON.parse(await readFile(join(input, "manifest.json"), "utf8")),
+        );
+        await cp(join(input, databaseFile), staged);
+        if ((await hash(staged)) !== manifest.hash)
+          throw new Error("Snapshot checksum does not match.");
+        expectedVersion = manifest.schemaVersion;
+      } else {
+        await copyDatabase(input, staged);
+      }
       const db = openDatabase(staged);
       try {
-        if (versionOf(db) !== manifest.schemaVersion)
+        if (expectedVersion !== undefined && versionOf(db) !== expectedVersion)
           throw new Error("Snapshot schema version does not match.");
         integrity(db);
         if (!preserveSchema) migrate(db);

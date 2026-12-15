@@ -9,6 +9,4 @@ export const workspaceHome = resolve(
 export const workspaceStorage = {
   dataDir: join(workspaceHome, "Data"),
   backupDir: process.env.WORKSPACE_BACKUPS ?? join(workspaceHome, "Backups"),
-  statusFile: process.env.WORKSPACE_BACKUP_STATUS,
-  requestFile: process.env.WORKSPACE_BACKUP_REQUEST,
 };

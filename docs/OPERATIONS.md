@@ -27,11 +27,28 @@ npm run check:update
 
 浏览器测试失败时，Verify 会将失败用例的跟踪文件和错误上下文保留 7 天。下载并解压 `playwright-failures` 后，用 `npx playwright show-trace <trace.zip 路径>` 查看操作时间线和网络请求。
 
+## 开发模式
+
+在根目录完成 `npm ci` 后运行以下命令之一。网页由 Vite 直接加载源码，支持热更新。修改服务端代码后重新启动。需要测试 CLI 下载时先执行 `npm run pack:cli`。
+
+```sh
+npm run dev
+npm run dev -- --port 5200
+npm run dev -- --port 5200 --copy-from /absolute/path/to/workspace.sqlite
+npm run dev -- --copy-from /absolute/Backups/workspace-SNAPSHOT
+```
+
+只监听 `127.0.0.1`。起始端口按 `--port`（简写 `-p`）、`WORKSPACE_PORT`、5194 的顺序取值，范围为 1 到 65535。端口被占用时加 1 重试，到 65535 为止。终端显示实际地址和数据目录。正式服务 `npm start` 仍使用固定端口。
+
+开发根目录默认为 `~/Library/Application Support/Personal Workspace/Development`，可用 `WORKSPACE_DEV_HOME` 指定仓库外的绝对路径。每个实际端口各用一个子目录，私库、备份、公开投影和 Agent 套接字都在其中。开发服务忽略正式网络文件和正式存储路径。首次使用空库，同一端口重启沿用已有开发数据。
+
+传入 `--copy-from` 时，用 SQLite 在线备份只读复制运行中的统一私库，或从统一快照目录恢复。副本包含附件和修订，重建开发用的公开投影。该端口原有开发库会先备份再替换。后续启动省略此参数即可保留测试修改。若正式库仅服务账户可读，使用当前用户可读的快照。
+
 ## 工作区配置
 
 默认安装 Workspace 包即可。源码部署在根目录完整构建后运行 `npm start`。仅安装单模块时选用对应服务包和独立配置，表中的 5173 和 5183 仅供单模块使用。计划从单模块扩展时，首次启动前为两种模式设置相同的绝对路径 `WORKSPACE_HOME`，省略单模块存储覆盖项。先停单模块再启动 Workspace，同一数据目录只运行一个私有服务。
 
-`WORKSPACE_HOME` 默认为 `~/Library/Application Support/Personal Workspace`。私库位于 `Data/workspace.sqlite`，快照位于 `Backups`。仅使用本机时默认监听 127.0.0.1 的 5193，可用 `WORKSPACE_PORT` 修改。需要私网和反代时将 `WORKSPACE_NETWORK` 设为仓库外 YAML 文件的绝对路径。按实际设备和域名填写。
+`WORKSPACE_HOME` 默认为 `~/Library/Application Support/Personal Workspace`。私库位于 `Data/workspace.sqlite`，快照默认位于 `Backups`，可用 `WORKSPACE_BACKUPS` 指定独立的备份目录。仅使用本机时默认监听 127.0.0.1 的 5193，可用 `WORKSPACE_PORT` 修改。需要私网和反代时将 `WORKSPACE_NETWORK` 设为仓库外 YAML 文件的绝对路径。按实际设备和域名填写。
 
 ```yaml
 bind: 100.64.0.1
@@ -60,27 +77,23 @@ npm run restore -w apps/workspace -- /absolute/Backups/workspace-SNAPSHOT
 
 ### 快照如何保留
 
-Workspace 使用 SQLite 在线备份，检查完整性并记录 SHA-256。相同数据库内容只保存一份。手动与定时备份共用规则，内容未变时仍更新 `lastSuccess`。它表示最近成功检查时间，快照的 `manifest.json` 保留创建时间。
+Workspace 正式服务在启动时和之后每小时检查一次。没有成功记录或距上次成功已满 24 小时时，服务自行创建快照。失败后在下次检查时重试。开发模式不启用定时备份。可在设置页立即备份，或运行 `npm run backup -w apps/workspace`。手动备份成功后重新计算 24 小时。
+
+Workspace 使用 SQLite 在线备份，检查完整性并记录 SHA-256。相同数据库内容只保存一份。内容未变时仍更新 `lastSuccess`。它表示最近成功检查时间，快照的 `manifest.json` 保留创建时间。
 
 以上海时间划分，保留含当前周期的最近 30 个日历日、12 个自然周（周一开始）和 12 个自然月。每个周期取最新有效快照，合并后按内容去重，最新版本始终保留。同一周期内较早的手动快照也可能被淘汰。
 
-`Backups/.retention.json` 记录各时间点对应的快照目录和摘要，交给部署端做异机复制。单份恢复只需要同一目录下的 `workspace.sqlite` 和 `manifest.json`。如清单指向的文件缺失或校验失败，检查磁盘并从异机找回对应快照，保留原清单。恢复演练使用空的 `WORKSPACE_HOME`、独立的 `KNOWLEDGE_PUBLIC_DIR` 和默认备份路径，不继承生产请求、状态或备份路径。
+`Backups/.retention.json` 记录各时间点对应的快照目录和摘要，可据此做异机复制。单份恢复只需要同一目录下的 `workspace.sqlite` 和 `manifest.json`。如清单指向的文件缺失或校验失败，检查磁盘并从异机找回对应快照，保留原清单。恢复演练使用空的 `WORKSPACE_HOME`、独立的 `KNOWLEDGE_PUBLIC_DIR` 和默认备份路径，不继承生产备份路径。
 
 ## 服务升级
 
-### Mac mini 生产
+升级前完成构建、打包和安装测试。停写后创建快照，在隔离目录试恢复。保留当前程序和配置，切换后用原配置启动服务，检查原地址、两个模块、对应 CLI、Agent 和备份。启用公开阅读时一并核对已发布内容。验收失败时保留回滚材料，先确认上一版能读取当前数据库，再切回。
 
-统一服务由 system LaunchDaemons 启动。部署和异机恢复见 personal-infrastructure 的 `docs/gateway.md`。安装目录为 `/Library/Xavium/releases/workspace/current`。Node、依赖、脚本及配置由管理员管理。开发目录和个人家目录不参与启动。
+仅在普通用户可写的独立测试环境使用 `npm run release -- <操作> <应用名> <服务根目录>`。服务根目录的 `current` 需指向已安装版本，Workspace 和 Planner 目录名为 `workspace-版本号`，Knowledge 为 `knowledge-版本号`。
 
-1. 停写并核对隔离恢复结果。普通部署用户完成全量构建、打包和安装测试，执行 `npm run stage -- workspace /absolute/stage/program`。暂存位置仅供部署使用。
-2. 在 personal-infrastructure 仓库执行 `ops/privileged.sh workspace /absolute/stage/program` 以及 `ops/privileged.sh verify`。使用匹配的 CLI 验收两个模块，检查 Reader、Agent、备份和已发布内容。按运维计划恢复任务。
-3. 回退时停写，核对 previous 版本与现有库是否匹配，使用相同发布机制安装。不得覆盖已产生的新数据。
-
-生产使用 `WORKSPACE_HOME` 指向 `/Library/Xavium/state/workspace`。公开目录为 `/Library/Xavium/state/public`。服务经 `WORKSPACE_BACKUP_REQUEST` 请求快照，从 `WORKSPACE_BACKUP_STATUS` 读取结果。独立任务以只读权限访问源库，写入 `WORKSPACE_BACKUPS`。宿主机使用 `workspace-agent describe` 访问 `WORKSPACE_AGENT_SOCKET` 指定的受限 IPC。
-
-### 独立测试环境
-
-`npm run release` 仅管理普通用户可写的独立测试部署。`switch` 准备候选并切换 current，`revert` 恢复原链接，`preview` 和 `accept` 预览与清理版本。使用相同的应用名和根目录参数。测试部署不得指向生产库。
+- `switch` 解压当前服务包、安装依赖并切换 `current`。重启服务后验收。
+- `preview` 预览清理范围。验收通过后执行 `accept`，保留当前版和上一验收版，服务压缩包只保留当前版。
+- `revert` 恢复原链接。重启后核对服务地址和数据。
 
 ## 版本与 GitHub Releases
 

@@ -23,6 +23,6 @@
     "test:install": "node scripts/test-install.mjs",
     "release": "node scripts/release.mjs",
     "start": "npm start -w apps/workspace",
-    "stage": "node scripts/stage-service.mjs"
+    "dev": "npm run dev -w apps/workspace --"
   }
 }

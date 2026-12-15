@@ -14,8 +14,7 @@ const devDataDir = join(appDataDir, "Development");
 export const distDir = join(projectDir, "dist");
 export { databaseFile } from "../../../packages/runtime/workspace.js";
 export const loopbackAddress = "127.0.0.1";
-export const agentSocketPath = (dataDir) =>
-  process.env.WORKSPACE_AGENT_SOCKET ?? join(dataDir, ".agent", "ipc");
+export const agentSocketPath = (dataDir) => join(dataDir, ".agent", "ipc");
 export const productionConfigPath = join(
   appDataDir,
   "Production",

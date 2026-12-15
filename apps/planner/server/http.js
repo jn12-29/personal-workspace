@@ -9,15 +9,13 @@ import { privateAccess } from "../../../packages/runtime/access.js";
 import { accessLog } from "./access-log.ts";
 import { startAgent } from "./agent.ts";
 import { api } from "./api.ts";
-import { backupDatabase, backupStatus, lockData } from "./backup.ts";
+import { backupDatabase, createBackups, lockData } from "./backup.ts";
 import {
   databaseFile,
   distDir,
   loopbackAddress as defaultLoopback,
 } from "./config.js";
 import { migrate, openDatabase, schemaVersion, versionOf } from "./db.ts";
-
-const dayMs = 86_400_000;
 
 /**
  * @param {import('./backup.ts').Storage & {bind:string, port:number, allowedIps:string[], hostnames:string[], loopbackAddress?:string, loopback?:boolean, loopbackProxyOrigins?:URL[], agentEnabled?:boolean, tls?:{certFile:string,keyFile:string}}} settings
@@ -33,6 +31,7 @@ export async function serve(
   let database;
   let vite;
   let logs;
+  const backups = createBackups(settings);
   const app = express();
   let server;
   let localServer;
@@ -90,7 +89,7 @@ export async function serve(
     app.use(privateAccess(settings, dev));
     if (settings.loopback) localServer = createServer(app);
     installRoutes(app, join(distDir, ".."), "planner");
-    app.use("/api", api(database, mode, settings));
+    app.use("/api", api(database, mode, backups));
 
     if (dev) {
       const { createServer: createViteServer } = await import("vite");
@@ -139,26 +138,7 @@ export async function serve(
       `Personal Planner listening on http://${loopbackAddress}:${address.port}`,
     );
 
-  let scheduled;
-  const backupIfDue = async () => {
-    if (scheduled) return;
-    try {
-      const { lastSuccess } = await backupStatus(settings);
-      if (!lastSuccess || Date.now() - +new Date(lastSuccess) >= dayMs) {
-        scheduled = backupDatabase(settings, "scheduled");
-        await scheduled;
-      }
-    } catch (error) {
-      console.error("Scheduled backup failed:", error.code ?? error.name);
-    } finally {
-      scheduled = undefined;
-    }
-  };
-  const timer = autoBackup
-    ? setInterval(backupIfDue, 60 * 60 * 1000)
-    : undefined;
-  timer?.unref();
-  if (autoBackup) void backupIfDue();
+  if (autoBackup) void backups.start();
 
   const reload = async () => {
     try {
@@ -171,16 +151,15 @@ export async function serve(
   let stopping;
   const stop = () => {
     stopping ??= (async () => {
-      clearInterval(timer);
       process.off("SIGINT", stop);
       process.off("SIGTERM", stop);
       process.off("SIGHUP", reload);
       await Promise.all([
+        backups.stop(),
         close(server),
         localServer && close(localServer),
         agentServer && close(agentServer),
       ]);
-      await scheduled?.catch(() => {});
       database.close();
       await logs?.close();
       await vite?.close();

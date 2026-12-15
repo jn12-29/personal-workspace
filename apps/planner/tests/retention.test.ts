@@ -5,6 +5,7 @@ import test from "node:test";
 import {
   backupDatabase,
   backupStatus,
+  createBackups,
   retainedPoints,
 } from "../server/backup.ts";
 import { openDatabase } from "../server/db.ts";
@@ -94,4 +95,29 @@ test("Unchanged checks reuse bytes, clean duplicate directories and publish a fr
   await assert.rejects(backupDatabase(storage), /checksum/);
   await rm(changed.path, { recursive: true });
   await assert.rejects(backupDatabase(storage), /Missing retained/);
+});
+
+test("The daily backup interval starts at the latest manual or scheduled success", async (t) => {
+  const storage = await temporary();
+  t.after(storage.dispose);
+  await mkdir(storage.dataDir);
+  const db = openDatabase(join(storage.dataDir, "workspace.sqlite"));
+  t.after(() => db.close());
+  scenario(db).create("Daily");
+  const now = Date.parse("2026-12-01T09:00:00Z");
+  const hour = 3_600_000;
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const backups = createBackups(storage);
+  const first = backups.manual();
+  assert.equal(backups.manual(), first);
+  await first;
+  for (const hours of [23, 24]) {
+    t.mock.timers.setTime(now + hours * hour);
+    await backups.start();
+    await backups.stop();
+    assert.equal(
+      (await backups.status()).lastSuccess,
+      new Date(now + (hours === 24 ? 24 : 0) * hour).toISOString(),
+    );
+  }
 });

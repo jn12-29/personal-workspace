@@ -342,3 +342,48 @@ test("Workspace search opens the selected record from a shared database", async 
     await s.stop();
   }
 });
+
+test("Development skips the active port and edits a private copy with Vite", async ({
+  page,
+}, info) => {
+  const source = await services();
+  try {
+    const origin = await source.devCopy();
+    expect(Number(new URL(origin).port)).toBeGreaterThan(
+      Number(new URL(source.origin).port),
+    );
+    const api = async (base: string, path: string) =>
+      (await page.request.get(base + path)).json();
+    expect(await api(origin, "/origins")).toEqual({
+      planner: origin,
+      knowledge: origin + "/knowledge",
+    });
+    const copy = await api(origin, "/api/bootstrap");
+    expect(copy.mode).toBe("development");
+    expect(copy.epoch).not.toBe(
+      (await api(source.origin, "/api/bootstrap")).epoch,
+    );
+    const ws = page.waitForEvent(
+      "websocket",
+      (socket) => new URL(socket.url()).host === new URL(origin).host,
+    );
+    await page.goto(origin);
+    await ws;
+    await expect(page.locator(".task")).toContainText("研究计划");
+    await page.getByRole("button", { name: "规划", exact: true }).click();
+    await expect(page.locator(".ws-side")).toContainText("研究计划");
+    const knowledge = page.getByRole("button", { name: "知识库", exact: true });
+    if (info.project.name === "mobile") await knowledge.tap();
+    else await knowledge.click();
+    await page.locator(".slot .new-note").click();
+    await page.getByLabel("笔记标题").fill("开发副本");
+    await page.getByRole("button", { name: "创建并编辑" }).click();
+    await expect(page.locator(".cm-content")).toBeVisible();
+    const path = "/knowledge/api/agent/workspace?limit=1";
+    expect((await api(origin, path)).revision).toBe(1);
+    expect((await api(source.origin, path)).revision).toBe(0);
+  } finally {
+    await page.context().close();
+    await source.stop();
+  }
+});

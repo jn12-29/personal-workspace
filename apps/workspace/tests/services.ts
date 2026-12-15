@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { createInterface } from "node:readline";
 import { join } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import { temporary, freePort, scenario } from "../../planner/tests/helpers.ts";
@@ -32,31 +33,46 @@ export async function services(loopbackProxyOrigins: string[] = []) {
   const env = {
     ...process.env,
     WORKSPACE_HOME: storage.directory,
+    WORKSPACE_BACKUPS: storage.backupDir,
     WORKSPACE_NETWORK: networkFile,
     KNOWLEDGE_HOME: join(storage.directory, "knowledge"),
     KNOWLEDGE_PUBLIC_DIR: join(storage.directory, "published"),
     WORKSPACE_ORIGINS: "",
   };
-  const child = spawn(process.execPath, ["server/main.ts"], {
-    env,
-    stdio: ["ignore", "pipe", "inherit"],
-  });
-  async function stop() {
-    if (child.exitCode === null && !child.signalCode) {
-      const done = once(child, "exit");
-      child.kill();
-      await done;
+  const running: Array<() => Promise<void>> = [];
+  async function launch(args: string[]) {
+    const child = spawn(process.execPath, args, {
+      env: { ...env, WORKSPACE_DEV_HOME: storage.directory },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    running.push(async () => {
+      if (child.exitCode === null && !child.signalCode) {
+        const done = once(child, "exit");
+        child.kill();
+        await done;
+      }
+    });
+    for await (const line of createInterface({ input: child.stdout })) {
+      if (line.startsWith("Workspace http://"))
+        return line.slice("Workspace ".length);
     }
+    throw Error("Service stopped");
+  }
+  async function stop() {
+    await Promise.all(running.map((close) => close()));
     await storage.dispose();
   }
   try {
-    await Promise.race([
-      once(child.stdout, "data"),
-      once(child, "exit").then(() => {
-        throw Error("Service stopped");
-      }),
-    ]);
-    return { origin: "http://127.0.0.1:" + port, stop, pid };
+    const origin = await launch(["server/main.ts"]);
+    const devCopy = () =>
+      launch([
+        "server/dev.ts",
+        "--port",
+        String(port),
+        "--copy-from",
+        join(storage.directory, "Data", "workspace.sqlite"),
+      ]);
+    return { origin, stop, pid, devCopy, backupDir: storage.backupDir };
   } catch (err) {
     await stop();
     throw err;

@@ -7,7 +7,7 @@ import type { Bootstrap, HistoryScope } from "../shared/model.ts";
 import { idSchema } from "../shared/commands.ts";
 import { networkDownloadBytes, networkUploadBytes } from "../shared/network.ts";
 import { agentRoutes } from "./agent.ts";
-import { requestBackup, backupStatus, type Storage } from "./backup.ts";
+import type { createBackups } from "./backup.ts";
 import { runCommand } from "./commands.ts";
 import { PlannerError, reject } from "./errors.ts";
 import { exportJson, exportMarkdown } from "./export.ts";
@@ -20,11 +20,9 @@ let networkDownload: Buffer | undefined;
 export function api(
   db: DatabaseSync,
   mode: Bootstrap["mode"],
-  storage: Storage,
+  backups: ReturnType<typeof createBackups>,
 ) {
   const router = express.Router();
-  let activeBackup: ReturnType<typeof requestBackup> | null = null;
-  let recentBackupError: string | null = null;
 
   router.use((_req, res, next) => {
     res.set("Cache-Control", "no-store");
@@ -110,20 +108,13 @@ export function api(
     }
   });
   router.get("/backup", async (_req, res) => {
-    const result = await backupStatus(storage);
-    res.json({ ...result, lastError: recentBackupError ?? result.lastError });
+    res.json(await backups.status());
   });
   router.post("/backup", async (_req, res) => {
-    activeBackup ??= requestBackup(storage).finally(() => {
-      activeBackup = null;
-    });
     try {
-      const { lastSuccess, lastError, copiedAt } = await activeBackup;
-      recentBackupError = lastError;
+      const { lastSuccess, lastError, copiedAt } = await backups.manual();
       res.json({ lastSuccess, lastError, copiedAt });
-    } catch (error) {
-      recentBackupError =
-        (error as NodeJS.ErrnoException).code ?? "BACKUP_FAILED";
+    } catch {
       throw new PlannerError(
         500,
         "BACKUP_FAILED",
