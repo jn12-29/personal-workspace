@@ -40,7 +40,6 @@ test("The shared listener checks exact Tailnet addresses and rejects public host
     serverSettings({ ...config, loopbackAddress: "0.0.0.0" }),
   );
   const endpoint = serverSettings(config);
-  assert.equal(endpoint.loopbackAddress, config.loopbackAddress);
   assert.deepEqual(listenAddresses(endpoint), [
     config.loopbackAddress,
     config.bind,

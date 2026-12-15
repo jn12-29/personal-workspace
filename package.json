@@ -24,5 +24,8 @@
     "release": "node scripts/release.mjs",
     "start": "npm start -w apps/workspace",
     "dev": "npm run dev -w apps/workspace --"
+  },
+  "devDependencies": {
+    "fast-check": "^4.11.0"
   }
 }

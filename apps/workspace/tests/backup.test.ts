@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import { readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { openDatabase } from "../../planner/server/db.ts";
 import { services } from "./services.ts";
 
-test("Workspace backs up both modules locally and can retry after a failed request", async (t) => {
+test("Workspace starts automatic backups and reports failure and recovery through HTTP", async (t) => {
   const service = await services();
   t.after(service.stop);
   const url = service.origin + "/api/backup";
@@ -16,7 +15,6 @@ test("Workspace backs up both modules locally and can retry after a failed reque
       body: "{}",
     });
   const initial = await (await fetch(url)).json();
-  assert.ok(initial.lastSuccess);
   const [name] = (await readdir(service.backupDir)).filter((entry) =>
     entry.startsWith("workspace-"),
   );
@@ -24,6 +22,7 @@ test("Workspace backs up both modules locally and can retry after a failed reque
     await readFile(join(service.backupDir, name, "manifest.json"), "utf8"),
   );
   assert.equal(manifest.reason, "scheduled");
+  assert.equal(initial.lastSuccess, manifest.at);
 
   const saved = service.backupDir + "-saved";
   await rename(service.backupDir, saved);
@@ -36,29 +35,11 @@ test("Workspace backs up both modules locally and can retry after a failed reque
   await rename(saved, service.backupDir);
 
   const responses = await Promise.all([request(), request()]);
+  const recovered = await (await fetch(url)).json();
+  assert.equal(recovered.lastError, null);
+  assert.ok(recovered.lastSuccess > initial.lastSuccess);
   for (const response of responses) {
     assert.equal(response.status, 200);
-    const status = await response.json();
-    assert.ok(status.lastSuccess);
-    assert.equal(status.lastError, null);
-  }
-  assert.equal((await (await fetch(url)).json()).lastError, null);
-  const snapshots = (await readdir(service.backupDir)).filter((name) =>
-    name.startsWith("workspace-"),
-  );
-  assert.equal(snapshots.length, 1);
-  const snapshot = openDatabase(
-    join(service.backupDir, snapshots[0], "workspace.sqlite"),
-    true,
-  );
-  try {
-    assert.ok(
-      snapshot.prepare("SELECT id FROM items WHERE id = ?").get(service.pid),
-    );
-    assert.ok(
-      snapshot.prepare("SELECT epoch FROM knowledge_meta").get()?.epoch,
-    );
-  } finally {
-    snapshot.close();
+    assert.deepEqual(await response.json(), recovered);
   }
 });

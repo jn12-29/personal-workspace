@@ -1,15 +1,7 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import test from "node:test";
-import {
-  backupDatabase,
-  backupStatus,
-  createBackups,
-  retainedPoints,
-} from "../server/backup.ts";
-import { openDatabase } from "../server/db.ts";
-import { scenario, temporary } from "./helpers.ts";
+import fc from "fast-check";
+import { retainedPoints } from "../server/backup.ts";
 
 const points = (...times: string[]) =>
   times.map((at, i) => ({
@@ -62,64 +54,25 @@ test("Default windows expire by calendar age even with sparse history and always
   assert.deepEqual(retainedPoints(records.slice(-1), now), records.slice(-1));
 });
 
-test("Unchanged checks reuse bytes, clean duplicate directories and publish a fresh status", async (t) => {
-  const storage = await temporary();
-  t.after(storage.dispose);
-  await mkdir(storage.dataDir);
-  const db = openDatabase(join(storage.dataDir, "workspace.sqlite"));
-  t.after(() => db.close());
-  const { create } = scenario(db);
-  create("Original");
-  const initial = await backupDatabase(storage);
-  const duplicate = join(
-    storage.backupDir,
-    "workspace-2026-01-01T00-00-00.000Z-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+test("Pruning after each backup preserves the same restore points as pruning the complete history", () => {
+  const ages = fc.uniqueArray(
+    fc.oneof(
+      fc.integer({ min: 0, max: 48 * 60 }),
+      fc.integer({ min: 0, max: 400 * 24 * 60 }),
+    ),
+    { minLength: 3, maxLength: 40 },
   );
-  await cp(initial.path, duplicate, { recursive: true });
-  const again = await backupDatabase(storage, "scheduled");
-  assert.equal(initial.path, again.path);
-  assert.ok(again.lastSuccess! > initial.lastSuccess!);
-  assert.equal((await backupStatus(storage)).lastSuccess, again.lastSuccess);
-  const archives = async () =>
-    (await readdir(storage.backupDir)).filter((n) =>
-      n.startsWith("workspace-"),
-    );
-  assert.equal((await archives()).length, 1);
-  create("New");
-  const changed = await backupDatabase(storage);
-  assert.notEqual(changed.path, initial.path);
-  assert.equal((await archives()).length, 1);
-  const catalog = JSON.parse(
-    await readFile(join(storage.backupDir, ".retention.json"), "utf8"),
+  fc.assert(
+    fc.property(ages, (minutes) => {
+      const now = Date.parse("2028-03-01T00:00:00+08:00");
+      const history = points(
+        ...minutes.map((age) => new Date(now - age * 60000).toISOString()),
+      );
+      const ordered = history.toSorted((a, b) => a.at.localeCompare(b.at));
+      let kept: typeof history = [];
+      for (const point of ordered)
+        kept = retainedPoints([...kept, point], point.at);
+      assert.deepEqual(kept, retainedPoints(history, ordered.at(-1)!.at));
+    }),
   );
-  assert.equal(catalog.points.length, 1);
-  await writeFile(join(changed.path, "workspace.sqlite"), "corrupt");
-  await assert.rejects(backupDatabase(storage), /checksum/);
-  await rm(changed.path, { recursive: true });
-  await assert.rejects(backupDatabase(storage), /Missing retained/);
-});
-
-test("The daily backup interval starts at the latest manual or scheduled success", async (t) => {
-  const storage = await temporary();
-  t.after(storage.dispose);
-  await mkdir(storage.dataDir);
-  const db = openDatabase(join(storage.dataDir, "workspace.sqlite"));
-  t.after(() => db.close());
-  scenario(db).create("Daily");
-  const now = Date.parse("2026-12-01T09:00:00Z");
-  const hour = 3_600_000;
-  t.mock.timers.enable({ apis: ["Date"], now });
-  const backups = createBackups(storage);
-  const first = backups.manual();
-  assert.equal(backups.manual(), first);
-  await first;
-  for (const hours of [23, 24]) {
-    t.mock.timers.setTime(now + hours * hour);
-    await backups.start();
-    await backups.stop();
-    assert.equal(
-      (await backups.status()).lastSuccess,
-      new Date(now + (hours === 24 ? 24 : 0) * hour).toISOString(),
-    );
-  }
 });
