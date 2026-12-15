@@ -20,7 +20,7 @@ import { migrate, openDatabase, schemaVersion, versionOf } from "./db.ts";
 const dayMs = 86_400_000;
 
 /**
- * @param {import('./backup.ts').Storage & {bind:string, port:number, allowedIps:string[], hostnames:string[], loopbackAddress?:string, loopback?:boolean, loopbackProxyOrigin?:URL, agentEnabled?:boolean, tls?:{certFile:string,keyFile:string}}} settings
+ * @param {import('./backup.ts').Storage & {bind:string, port:number, allowedIps:string[], hostnames:string[], loopbackAddress?:string, loopback?:boolean, loopbackProxyOrigins?:URL[], agentEnabled?:boolean, tls?:{certFile:string,keyFile:string}}} settings
  * @param {{dev?:boolean, assetDir?:string, signals?:boolean, autoBackup?:boolean}} options
  */
 export async function serve(

@@ -34,7 +34,7 @@ export function serverSettings(server) {
     allowedIps,
     hostnames = [],
     loopback = false,
-    loopbackProxyOrigin,
+    loopbackProxyOrigins = [],
   } = server;
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error("server.port must be an integer from 1 to 65535");
@@ -51,23 +51,16 @@ export function serverSettings(server) {
     throw new Error("A loopback instance only authorizes local clients");
   if (typeof loopback !== "boolean")
     throw new Error("server.loopback must be a boolean");
-  const proxyOrigin =
-    typeof loopbackProxyOrigin === "string"
-      ? URL.parse(loopbackProxyOrigin)
-      : null;
-  if (loopbackProxyOrigin !== undefined) {
-    if (!local && !loopback)
-      throw new Error(
-        "server.loopbackProxyOrigin requires a loopback listener",
-      );
-    if (
-      proxyOrigin?.protocol !== "https:" ||
-      proxyOrigin.origin !== loopbackProxyOrigin
-    )
-      throw new Error(
-        "server.loopbackProxyOrigin must be an exact HTTPS origin",
-      );
-  }
+  if (!Array.isArray(loopbackProxyOrigins))
+    throw Error("server.loopbackProxyOrigins must be an array");
+  if (loopbackProxyOrigins.length && !local && !loopback)
+    throw Error("server.loopbackProxyOrigins requires a loopback listener");
+  const proxyOrigins = loopbackProxyOrigins.map((value) => {
+    const url = typeof value === "string" ? URL.parse(value) : null;
+    if (url?.protocol !== "https:" || url.origin !== value)
+      throw Error("Expected an exact HTTPS origin");
+    return url;
+  });
 
   const hostnamePattern =
     /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i;
@@ -88,7 +81,7 @@ export function serverSettings(server) {
     bind,
     port,
     loopback: !local && loopback,
-    loopbackProxyOrigin: proxyOrigin ?? undefined,
+    loopbackProxyOrigins: proxyOrigins,
     allowedIps: local
       ? [...new Set(["127.0.0.1", loopbackAddress])]
       : allowedIps.map((ip) => tailscaleIp(ip, "server.allowedIps entry")),

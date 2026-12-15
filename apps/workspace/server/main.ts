@@ -15,7 +15,7 @@ import { privateAccess } from "../../../packages/runtime/access.js";
 import { listenAddresses } from "../../../packages/runtime/config.js";
 import { network } from "./network.ts";
 const workspace = network();
-const { bind, port, loopbackProxyOrigin: proxyOrigin } = workspace;
+const { bind, port, loopbackProxyOrigins } = workspace;
 process.umask(0o077);
 const unlock = await lockData(storage.dataDir);
 const db = openWorkspace();
@@ -30,10 +30,10 @@ app.use((req, res, next) => {
       "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
   });
   if (req.path === "/origins") {
+    const host = req.headers.host?.toLowerCase();
     const origin =
-      proxyOrigin && req.headers.host === proxyOrigin.host
-        ? proxyOrigin.origin
-        : "http://" + req.headers.host;
+      loopbackProxyOrigins.find((url: URL) => url.host === host)?.origin ??
+      "http://" + host;
     res.json({ planner: origin, knowledge: origin + "/knowledge" });
     return;
   }

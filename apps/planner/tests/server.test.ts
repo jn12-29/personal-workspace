@@ -411,7 +411,7 @@ test("S01 S03 — loopback shares production data and accepts the configured pro
       allowedIps: ["::1"],
       hostnames: [],
       loopback: true,
-      loopbackProxyOrigin: proxyOrigin,
+      loopbackProxyOrigins: [proxyOrigin],
     },
     { assetDir: assets, signals: false, autoBackup: false },
   );

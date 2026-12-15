@@ -8,7 +8,7 @@
 
 私有服务读取仓库外的 production.yaml。无配置时绑定 127.0.0.1:5183，保存于 `~/Library/Application Support/Personal Knowledge/Production`。KNOWLEDGE_HOME 可指定独立的配置根目录。数据、备份、公开目录必须分开。复制 [示例](../config/production.example.yaml) 后填写绝对路径。通过 `npm start -- /absolute/production.yaml` 指定私有配置。
 
-通过 Tailscale 开放时，server.bind 填宿主 Tailnet IPv4，allowedIps 填获准设备的精确 Tailnet IP，hostnames 填 MagicDNS 名称。直接 TLS 使用 server.tls.certFile、keyFile。需要同机 Tunnel 时启用 server.loopback；在 server.loopbackProxyOrigin 配置完整的私有 HTTPS 来源。Cloudflare Access 在管理域名要求设备登录或 Service Auth，Tunnel 保留 Host 并转发到本机回环入口。未认证的公共域名只转发到阅读端口。
+通过 Tailscale 开放时，server.bind 填宿主 Tailnet IPv4，allowedIps 填获准设备的精确 Tailnet IP，hostnames 填 MagicDNS 名称。直接 TLS 使用 server.tls.certFile、keyFile。需要同机 Tunnel 时启用 server.loopback；在 server.loopbackProxyOrigins 配置完整的私有 HTTPS 来源列表。Cloudflare Access 在管理域名要求设备登录或 Service Auth，Tunnel 保留 Host 并转发到本机回环入口。未认证的公共域名只转发到阅读端口。
 
 ## 公开阅读和系统账户
 

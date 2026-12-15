@@ -41,7 +41,7 @@ export function config(path?: string) {
         backupDir: join(home, "Development Backups"),
         tls: undefined,
         loopback: false,
-        loopbackProxyOrigin: undefined,
+        loopbackProxyOrigins: undefined,
       }
     : load(path);
   function inside(a: string, b: string) {

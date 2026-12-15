@@ -39,8 +39,10 @@ loopback: true
 allowedIps: [100.64.0.1, 100.64.0.2]
 hostnames: []
 port: 5193
-loopbackProxyOrigin: https://workspace.example.com
+loopbackProxyOrigins: [https://workspace.example.com, https://work.example.net]
 ```
+
+只用回环监听时，可省略网络文件并用 `WORKSPACE_ORIGINS` 指定逗号分隔的完整 HTTPS 来源。代理须保留 Host，写请求的 Origin 必须匹配本次访问的域名。安装链接跟随访问域名，分享链接使用 `KNOWLEDGE_PUBLIC_ORIGIN`。
 
 Planner CLI 指向工作区根地址，Knowledge CLI 指向同源的 `/knowledge`。本机 Planner Agent 使用 `npm run agent -w apps/workspace -- describe`。
 

@@ -18,6 +18,6 @@ export function network(env = process.env) {
     port: Number(env.WORKSPACE_PORT ?? defaultPorts.workspace),
     allowedIps: [bind],
     hostnames: ["localhost"],
-    loopbackProxyOrigin: env.WORKSPACE_ORIGIN || undefined,
+    loopbackProxyOrigins: env.WORKSPACE_ORIGINS?.split(",") || [],
   });
 }

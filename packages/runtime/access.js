@@ -14,10 +14,10 @@ export function normalizeIp(address) {
 
 /**
  * @param {{bind:string, port:number, allowedIps:string[], hostnames:string[]}} settings
- * @param {{tls?: boolean, dev?: boolean, proxyOrigin?: URL}} [options] */
+ * @param {{tls?: boolean, dev?: boolean, proxyOrigins?: URL[]}} [options] */
 export function enforceAccess(
   { bind, port, allowedIps, hostnames },
-  { tls = false, dev = false, proxyOrigin } = {},
+  { tls = false, dev = false, proxyOrigins = [] } = {},
 ) {
   const allowedClients = new Set(allowedIps);
   const bindHost = isIP(bind) === 6 ? `[${bind}]` : bind;
@@ -29,7 +29,7 @@ export function enforceAccess(
     origins.set(authority, origin);
     if (port === (tls ? 443 : 80)) origins.set(host, origin);
   }
-  if (proxyOrigin) origins.set(proxyOrigin.host, proxyOrigin.origin);
+  for (const url of proxyOrigins) origins.set(url.host, url.origin);
 
   return (req, res, next) => {
     const client = normalizeIp(req.socket.remoteAddress);
@@ -65,12 +65,16 @@ export function enforceAccess(
 }
 
 export function privateAccess(settings, dev = false) {
-  const { loopbackAddress = "127.0.0.1", loopbackProxyOrigin, port } = settings;
+  const {
+    loopbackAddress = "127.0.0.1",
+    loopbackProxyOrigins,
+    port,
+  } = settings;
   const primary = enforceAccess(settings, {
     tls: !!settings.tls,
     dev,
-    proxyOrigin:
-      settings.bind === loopbackAddress ? loopbackProxyOrigin : undefined,
+    proxyOrigins:
+      settings.bind === loopbackAddress ? loopbackProxyOrigins : undefined,
   });
   if (!settings.loopback) return primary;
   const local = enforceAccess(
@@ -80,7 +84,7 @@ export function privateAccess(settings, dev = false) {
       allowedIps: ["127.0.0.1", loopbackAddress],
       hostnames: ["localhost"],
     },
-    { proxyOrigin: loopbackProxyOrigin },
+    { proxyOrigins: loopbackProxyOrigins },
   );
   return (req, res, next) =>
     (req.socket.localAddress === loopbackAddress ? local : primary)(

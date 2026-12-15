@@ -62,7 +62,7 @@ CLI 使用相同的生产地址。 [Personal Agent 接入](AGENT_GUIDE.md)
 
 ## 通过反向代理运行
 
-由反向代理完成访问认证，将请求转发到 `http://127.0.0.1:PORT`，并保留浏览器发送的 Host。把浏览器使用的完整 HTTPS 来源填入生产 YAML 的 `server.loopbackProxyOrigin`，例如 `https://planner.example.com`。绑定 Tailscale 地址时同时启用 `server.loopback: true`。重启后该来源只在回环入口生效，写请求的 Origin 必须与配置一致。
+由反向代理完成访问认证，将请求转发到 `http://127.0.0.1:PORT`，并保留浏览器发送的 Host。把浏览器使用的完整 HTTPS 来源填入生产 YAML 的 `server.loopbackProxyOrigins` 列表，例如 `[https://planner.example.com]`。绑定 Tailscale 地址时同时启用 `server.loopback: true`。重启后该来源只在回环入口生效，写请求的 Origin 必须与配置一致。
 
 ## macOS 后台运行
 
