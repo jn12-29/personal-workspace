@@ -107,6 +107,7 @@
     .editor,
     .article-head,
     .page-heading h1,
+    .note-actions:popover-open,
     .row-menu[open] > .popup,
     .reader > article,
     .empty,

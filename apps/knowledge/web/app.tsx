@@ -39,6 +39,7 @@ import { Notice } from "../../../packages/ui/notice.tsx";
 import { Editor, draftKey } from "./editor.tsx";
 import { Inspector } from "./inspector.tsx";
 import { MarkdownView } from "./markdown.tsx";
+import { NoteActions } from "./note-actions.tsx";
 import { Publish } from "./publish.tsx";
 import { Settings } from "./settings.tsx";
 import { ReviewPane } from "./review.tsx";
@@ -633,33 +634,16 @@ function Knowledge({ host }: { host?: Host }) {
                       <Pencil />
                       {hasDraft ? "继续编辑草稿" : "编辑"}
                     </button>
-                    <button onClick={() => nav("公开发布")}>
-                      <Globe />
-                      发布
-                    </button>
                     <button onClick={() => create(id)}>
                       <Plus />
                       子笔记
                     </button>
-                    <button
-                      className="icon"
-                      aria-label="移入回收站"
-                      onClick={async () => {
-                        if (
-                          await confirm(
-                            "移入回收站",
-                            "将「" +
-                              detail.note.title +
-                              "」移入回收站？可从回收站恢复。",
-                          )
-                        )
-                          apply([{ kind: "trash", id }], detail).catch((e) =>
-                            report(e.message),
-                          );
-                      }}
-                    >
-                      <Trash2 />
-                    </button>
+                    <NoteActions
+                      detail={detail}
+                      apply={apply}
+                      publish={() => nav("公开发布")}
+                      report={report}
+                    />
                   </div>
                   <MarkdownView body={detail.note.body} />
                   {!detail.note.body && (

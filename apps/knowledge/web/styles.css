@@ -386,9 +386,47 @@ nav button small {
 }
 .toolbar .icon {
   margin-left: auto;
+  min-width: 44px;
 }
-.toolbar .icon:hover {
+.toolbar .icon:has(+ .note-actions:popover-open) {
+  color: var(--accent);
+  background: var(--tint);
+}
+.note-actions {
+  position-area: bottom span-left;
+  position-try-fallbacks: flip-block;
+  justify-self: end;
+  margin: 5px 0;
+  inset: auto;
+  padding: 5px;
+  width: 156px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.note-actions button {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+  color: var(--text);
+  font-size: 14px;
+}
+.note-actions .trash-note {
   color: var(--danger);
+}
+.note-actions .trash-note:hover {
+  background: color-mix(in srgb, var(--danger) 9%, transparent);
+}
+.note-actions hr {
+  margin: 4px 7px;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+.toolbar .icon svg {
+  width: 20px;
+  height: 20px;
 }
 .toolbar svg {
   width: 15px;

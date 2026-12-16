@@ -91,6 +91,7 @@ test("Write Markdown, add an attribute, select a review, publish a version and w
     .getByRole("dialog")
     .getByRole("button", { name: "关闭", exact: true })
     .click();
+  await page.getByRole("button", { name: "更多笔记操作" }).click();
   await page.getByRole("button", { name: "发布", exact: true }).click();
   await page.getByRole("button", { name: "预览发布" }).click();
   await expect(page.getByRole("heading", { name: "读者预览" })).toBeVisible();
@@ -180,6 +181,7 @@ test("Organize a clone, publish an explicit topic and download its selected atta
   await expect(page.locator(".cm-content")).toContainText("reading.pdf");
   await page.getByRole("button", { name: "保存笔记" }).click();
   await page.goto(s.origin + "/n/" + a);
+  await page.getByRole("button", { name: "更多笔记操作" }).click();
   await page.getByRole("button", { name: "发布", exact: true }).click();
   await page.getByLabel("发布范围").selectOption("new");
   await page.getByLabel("专题名称").fill("阅读精选");
@@ -391,4 +393,65 @@ test("Retry a failed refresh without submitting a second edit", async ({
   await expect(page.locator(".markdown")).toContainText("已提交的正文");
   await page.reload();
   await expect(page.locator(".markdown")).toContainText("已提交的正文");
+});
+
+test("Note actions copy Markdown and keep trash reversible", async ({
+  s,
+  page,
+  context,
+  isMobile,
+}, info) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  if (isMobile)
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, "clipboard", { value: undefined }),
+    );
+  await page.goto(s.origin);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: "新建笔记" })
+    .click();
+  await page.getByLabel("笔记标题").fill("会议纪要");
+  await button("创建并编辑").click();
+  const body = "## 明日计划\n\n- **检查**界面";
+  await page.locator(".cm-content").fill(body);
+  await button("保存笔记").click();
+  const more = button("更多笔记操作");
+  const copy = button("复制笔记");
+  await expect(button("删除")).toBeHidden();
+  if (isMobile) await more.tap();
+  else await more.press("Enter");
+  await expect(copy).toBeInViewport();
+  await expect(copy).toBeFocused();
+  await page.screenshot({
+    path: info.outputPath("note-menu.png"),
+    animations: "disabled",
+    scale: "css",
+  });
+  if (!isMobile) {
+    await page.keyboard.press("ArrowDown");
+    await expect(button("发布")).toBeFocused();
+  }
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+  await more.click();
+  await copy.click();
+  await expect(page.getByText("已复制笔记")).toBeVisible();
+  await expect(copy).toBeHidden();
+  if (!isMobile)
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      "# 会议纪要\n\n" + body,
+    );
+  await more.click();
+  await button("删除").click();
+  await expect(button("取消")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("heading", { name: "会议纪要" })).toBeVisible();
+  await more.click();
+  await button("删除").click();
+  await button("移入回收站").click();
+  await button("恢复笔记").click();
+  await expect(more).toBeVisible();
 });
