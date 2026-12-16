@@ -66,14 +66,10 @@ export async function services(loopbackProxyOrigins: string[] = []) {
   }
   try {
     const origin = await launch(["server/main.ts"]);
-    const devCopy = () =>
-      launch([
-        "server/dev.ts",
-        "--port",
-        String(port),
-        "--copy-from",
-        join(storage.directory, "Data", "workspace.sqlite"),
-      ]);
+    const devCopy = async (...args: string[]) => {
+      if (running.length > 1) await running.pop()!();
+      return launch(["server/dev.ts", "--port", String(port), ...args]);
+    };
     return { origin, stop, pid, devCopy, backupDir: storage.backupDir };
   } catch (err) {
     await stop();

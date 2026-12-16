@@ -1,6 +1,7 @@
 import { backlinks, search } from "./queries.ts";
 import express from "express";
 import { once } from "node:events";
+import { unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { installRoutes } from "../../../packages/runtime/install.js";
 import { lockData } from "../../../packages/runtime/lock.ts";
@@ -31,8 +32,13 @@ export async function serve(dev?: {
   const mode = dev ? "development" : "production";
   const { bind, port, loopbackProxyOrigins } = workspace;
   process.umask(0o077);
-  if (dev?.copyFrom)
-    await restoreDatabase(storage, dev.copyFrom, { workspace: true });
+  if (dev?.copyFrom) {
+    const { previousPath } = await restoreDatabase(storage, dev.copyFrom, {
+      workspace: true,
+    });
+    // The retained pre-restore snapshot already protects the previous dev copy.
+    if (previousPath) await unlink(previousPath);
+  }
   const unlock = await lockData(storage.dataDir);
   const db = openWorkspace();
   if (dev?.copyFrom) transaction(db, () => rebuildPublic(db));

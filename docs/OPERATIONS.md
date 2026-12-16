@@ -34,15 +34,18 @@ npm run check:update
 ```sh
 npm run dev
 npm run dev -- --port 5200
+npm run dev -- --port 5200 --reuse
 npm run dev -- --port 5200 --copy-from /absolute/path/to/workspace.sqlite
 npm run dev -- --copy-from /absolute/Backups/workspace-SNAPSHOT
 ```
 
 只监听 `127.0.0.1`。起始端口按 `--port`（简写 `-p`）、`WORKSPACE_PORT`、5194 的顺序取值，范围为 1 到 65535。端口被占用时加 1 重试，到 65535 为止。终端显示实际地址和数据目录。正式服务 `npm start` 仍使用固定端口。
 
-开发根目录默认为 `~/Library/Application Support/Personal Workspace/Development`，可用 `WORKSPACE_DEV_HOME` 指定仓库外的绝对路径。每个实际端口各用一个子目录，私库、备份、公开投影和 Agent 套接字都在其中。开发服务忽略正式网络文件和正式存储路径。首次使用空库，同一端口重启沿用已有开发数据。
+开发根目录默认为 `~/Library/Application Support/Personal Workspace/Development`，可用 `WORKSPACE_DEV_HOME` 指定仓库外的绝对路径。每个实际端口各用一个子目录，私库、备份、公开投影和 Agent 套接字都在其中。开发服务忽略正式网络文件和正式存储路径。每次启动默认用 SQLite 在线备份只读复制正式库。已有开发库会先备份再替换。副本包含附件和修订，两个模块均重置工作区标识并重建开发用的公开投影。
 
-传入 `--copy-from` 时，用 SQLite 在线备份只读复制运行中的统一私库，或从统一快照目录恢复。副本包含附件和修订，重建开发用的公开投影。该端口原有开发库会先备份再替换。后续启动省略此参数即可保留测试修改。若正式库仅服务账户可读，使用当前用户可读的快照。
+默认来源为 `WORKSPACE_HOME` 下的 `Data/workspace.sqlite`。未设置时，macOS 优先读取已安装的 `com.personal-workspace.app` 系统服务配置，其他情况使用默认工作区目录。系统服务账户独占私库时，macOS 请求管理员授权，仅生成临时副本，导入后清理。复制失败时停止启动。
+
+用 `--copy-from` 指定可读的统一私库文件或快照目录。用 `--reuse` 沿用实际端口的开发数据，没有副本时创建空库。这两个选项互斥。
 
 ## 工作区配置
 

@@ -4,7 +4,7 @@
 
 需要 Node.js 24+。在仓库根目录依次运行 `npm ci`、`npm run build` 和 `npm start`，打开[工作区](http://127.0.0.1:5193)。默认由一个进程运行 Planner 和 Knowledge，共用 `workspace.sqlite`。已有两个私库时，首次启动前按[运维手册](docs/OPERATIONS.md#工作区配置)离线合并。
 
-本地开发在 `npm ci` 后运行 `npm run dev`，无需预先构建。默认从 5194 开始寻找空闲端口，也可用 `npm run dev -- --port 5200` 指定起点。按终端输出的地址访问。[开发模式](docs/OPERATIONS.md#开发模式)支持复制正式库或快照进行测试。
+本地开发在 `npm ci` 后运行 `npm run dev`，无需预先构建。默认从 5194 开始寻找空闲端口，也可用 `npm run dev -- --port 5200` 指定起点。按终端输出的地址访问。每次启动默认复制正式库，开发只写副本。继续上次测试用 `npm run dev -- --reuse`。详见[开发模式](docs/OPERATIONS.md#开发模式)。
 
 单独使用时选择 `npm start -w apps/planner` 或 `npm start -w apps/knowledge`。需要公开阅读时，另行启动只读进程。
 
