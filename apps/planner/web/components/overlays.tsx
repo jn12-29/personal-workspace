@@ -44,9 +44,9 @@ export function SearchPanel({
   const qs = new URLSearchParams({
     q: query,
     scope,
-
     type,
   });
+  if (type === "all" && scope === "active") qs.set("records", "visible");
   for (const [key, value] of Object.entries(filter))
     if (value) qs.set(key, value);
   const search = useStream<{
@@ -262,7 +262,8 @@ export function SearchPanel({
                   <span>
                     {recordHeading(record.body)}
                     <small>
-                      记录 · {localDay(new Date(record.createdAt), timezone)}
+                      {record.archived ? "已封存" : "记录"} ·{" "}
+                      {localDay(new Date(record.createdAt), timezone)}
                       {record.links.length > 0 &&
                         " · " +
                           record.links

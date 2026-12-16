@@ -321,6 +321,10 @@ function apply(
       timezone,
       theme: payload.theme ?? existing.theme,
     };
+    if (payload.showRecords !== undefined)
+      next.showRecords = payload.showRecords;
+    if (payload.showArchived !== undefined)
+      next.showArchived = payload.showArchived;
     if (payload.recordOrder) {
       const { itemId, move } = payload.recordOrder;
       const orders = { ...existing.recordOrders };

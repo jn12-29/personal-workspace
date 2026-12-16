@@ -175,7 +175,9 @@ export function plannerReads(db: DatabaseSync) {
                 ? "trash"
                 : scope === "history"
                   ? "archived"
-                  : "active",
+                  : req.query.records === "visible"
+                    ? "visible"
+                    : "active",
             offset,
             limit: 50,
           });
@@ -192,7 +194,9 @@ export function plannerReads(db: DatabaseSync) {
       (req.query.offset !== undefined || req.query.limit !== undefined)
     )
       reject("BAD_QUERY", "完整回顾一次返回整个范围。");
+    const visibleOnly = req.query.records === "visible";
     const extended =
+      visibleOnly ||
       full ||
       from ||
       to ||
@@ -211,6 +215,7 @@ export function plannerReads(db: DatabaseSync) {
               from,
               to,
               itemId: itemId.data,
+              visibleOnly,
               limit: full ? undefined : limit,
               offset: integer(req.query.offset),
               full,

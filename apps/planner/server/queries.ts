@@ -99,7 +99,7 @@ export function changes(
     return { ...now, reset: true };
   const updated = new Map<string, Item | null>();
   const counts = {};
-  let linked: Record<string, number> | undefined;
+  let linked: Bootstrap["recordCounts"];
   let preferences;
   let inboxRecords: number | undefined;
   for (const row of rows) {
@@ -402,6 +402,7 @@ export function review(
     offset?: number;
     limit?: number;
     full?: boolean;
+    visibleOnly?: boolean;
   } = {},
 ) {
   const timezone = settings(db).timezone ?? "UTC";
@@ -439,7 +440,7 @@ export function review(
   const offset = filter.offset ?? 0;
   const limit = filter.limit ?? 50;
   const records = recordPage(db, {
-    scope: "all",
+    scope: filter.visibleOnly ? "visible" : "all",
     bodyLimit: filter.full ? undefined : 1200,
     from: start,
     to: end,

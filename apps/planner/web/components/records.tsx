@@ -11,7 +11,7 @@ import {
   ChevronRight,
   NotebookPen,
 } from "lucide-react";
-import { recordHeading } from "../../shared/model.ts";
+import { recordHeading, visibleRecords } from "../../shared/model.ts";
 import {
   startTransition,
   useEffect,
@@ -198,11 +198,17 @@ export function useTreeRecords(
   compact = false,
 ) {
   const { recordCounts, settings } = useWorkspace();
+  const scope = visibleRecords(settings);
+  function countFor(id: string) {
+    const counts = recordCounts[id];
+    if (!scope || !counts) return 0;
+    return scope === "all" ? counts.active + counts.archived : counts[scope];
+  }
   const [folded, fold] = useState(new Set<string>());
   const timezone =
     settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   function toggle(item: Item) {
-    const count = recordCounts[item.id];
+    const count = countFor(item.id);
     if (!count) return null;
     return (
       <button
@@ -225,7 +231,7 @@ export function useTreeRecords(
     );
   }
   function list(item: Item, depth = 0) {
-    if (folded.has(item.id) || !recordCounts[item.id]) return null;
+    if (!scope || folded.has(item.id) || !countFor(item.id)) return null;
     return (
       <div
         className={
@@ -236,7 +242,7 @@ export function useTreeRecords(
       >
         <Records
           key={item.id}
-          scope="all"
+          scope={scope}
           direct
           compact={compact}
           itemId={item.id}
@@ -551,6 +557,7 @@ export function RelatedRecords({
   open: (id: string) => void;
 }) {
   const [adding, setAdding] = useState(false);
+  const scope = visibleRecords(useWorkspace().settings);
   return (
     <section className="detail-section">
       <div className="field-heading">
@@ -563,13 +570,15 @@ export function RelatedRecords({
           记一笔
         </button>
       )}
-      <Records
-        scope="all"
-        itemId={item.id}
-        timezone={timezone}
-        open={open}
-        empty={false}
-      />
+      {scope && (
+        <Records
+          scope={scope}
+          itemId={item.id}
+          timezone={timezone}
+          open={open}
+          empty={false}
+        />
+      )}
     </section>
   );
 }

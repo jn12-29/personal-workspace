@@ -56,7 +56,17 @@ export interface ProjectLink {
   note: string;
   parent: string | null;
 }
+export type RecordCounts = Record<string, { active: number; archived: number }>;
+
+export function visibleRecords(settings: WorkspaceSettings) {
+  if (settings.showRecords === false)
+    return settings.showArchived ? "archived" : null;
+  return settings.showArchived ? "all" : "active";
+}
+
 export interface WorkspaceSettings {
+  showRecords?: boolean;
+  showArchived?: boolean;
   projectLinks?: ProjectLink[];
   recordOrders?: Record<string, string[]>;
   timezone: string | null;
@@ -71,7 +81,7 @@ export interface Patch {
   records?: PlannerRecord[];
   removedRecords?: string[];
   inboxRecords?: number;
-  recordCounts?: Record<string, number>;
+  recordCounts?: RecordCounts;
 }
 
 export interface ChildCount {
@@ -91,7 +101,7 @@ export interface Bootstrap extends Head {
   mode: "development" | "production";
   version: string;
   inboxRecords?: number;
-  recordCounts?: Record<string, number>;
+  recordCounts?: RecordCounts;
 }
 
 export type Changes =

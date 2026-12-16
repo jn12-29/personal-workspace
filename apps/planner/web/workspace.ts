@@ -11,6 +11,7 @@ import {
   type Bootstrap,
   type Changes,
   type ChildCount,
+  type RecordCounts,
   type CommandError,
   type CommandResult,
   type Head,
@@ -51,7 +52,7 @@ interface WorkspaceView {
   childCounts: Record<string, ChildCount>;
   inboxRecords: number;
   recordRevisions: Record<string, number>;
-  recordCounts: Record<string, number>;
+  recordCounts: RecordCounts;
   pending: Pending[];
   syncing: ReadonlySet<string>;
   settings: WorkspaceSettings;

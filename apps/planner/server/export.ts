@@ -256,6 +256,8 @@ const dataSchema = z.strictObject({
   revision: z.number().int().nonnegative(),
   settings: z.strictObject({
     timezone: z.string().refine(validTimezone).nullable(),
+    showRecords: z.boolean().optional(),
+    showArchived: z.boolean().optional(),
     theme: z.enum(["system", "light", "dark"]),
     projectLinks: z.array(projectLink).optional(),
     recordOrders: z.record(z.uuid(), z.array(z.uuid())).optional(),

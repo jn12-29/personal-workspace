@@ -1,3 +1,4 @@
+import { useWorkspace } from "../../planner/web/workspace.ts";
 import { useSearch } from "../../../packages/ui/search.ts";
 import { useState } from "react";
 import { Search } from "lucide-react";
@@ -6,6 +7,7 @@ import type { search } from "../server/queries.ts";
 
 const labels = { item: "事项", record: "随想", note: "笔记" };
 export function WorkspaceSearch({ open }: { open: (key: string) => void }) {
+  const { revision } = useWorkspace();
   const [text, setText] = useState("");
   const [composing, compose] = useState(false);
   const { results, failure, pending, retry, submit } = useSearch<
@@ -22,6 +24,7 @@ export function WorkspaceSearch({ open }: { open: (key: string) => void }) {
       return res.json();
     },
     visit,
+    String(revision),
   );
   function visit({ kind, id }: ReturnType<typeof search>[number]) {
     open(
@@ -71,7 +74,11 @@ export function WorkspaceSearch({ open }: { open: (key: string) => void }) {
                 key={result.kind + result.id}
                 onClick={() => visit(result)}
               >
-                <small>{labels[result.kind]}</small>
+                <small>
+                  {result.kind === "record" && result.archived
+                    ? "已封存"
+                    : labels[result.kind]}
+                </small>
                 <span>{result.title}</span>
               </button>
             ))

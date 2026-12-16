@@ -1,3 +1,4 @@
+import { RecordVisibility } from "../../planner/web/components/record-visibility.tsx";
 import { ThemeSelector } from "../../../packages/ui/theme.tsx";
 import { useState, useEffect } from "react";
 import { ExternalLink, RefreshCw, ArrowRight } from "lucide-react";
@@ -124,6 +125,7 @@ export function Preferences({
                 }
               />
             </div>
+            <RecordVisibility />
             <Timezone
               timezone={timezone}
               save={(timezone) =>

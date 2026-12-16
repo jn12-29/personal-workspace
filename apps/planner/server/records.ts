@@ -1,4 +1,5 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
+import { visibleRecords, type RecordCounts } from "../shared/model.ts";
 import { localDay } from "../shared/dates.ts";
 import {
   recordEditable,
@@ -65,20 +66,20 @@ export function linkedRecords(db: DatabaseSync, itemId: string) {
     .map(unpack);
 }
 
-export function recordCounts(
-  db: DatabaseSync,
-  ids?: string[],
-): Record<string, number> {
+export function recordCounts(db: DatabaseSync, ids?: string[]): RecordCounts {
   const query = db.prepare(
-    "SELECT item_id, count(*) AS total FROM record_links JOIN records ON records.id = record_id WHERE records.deleted_at IS NULL" +
+    "SELECT item_id, count(*) AS total, sum(coalesce(json_extract(data, '$.archived'), 0)) AS archived FROM record_links JOIN records ON records.id = record_id WHERE records.deleted_at IS NULL" +
       (ids ? " AND item_id IN (SELECT value FROM json_each(?))" : "") +
       " GROUP BY item_id",
   );
-  const counts: Record<string, number> = Object.fromEntries(
-    (ids ?? []).map((id) => [id, 0]),
+  const counts: RecordCounts = Object.fromEntries(
+    (ids ?? []).map((id) => [id, { active: 0, archived: 0 }]),
   );
   for (const row of ids ? query.all(JSON.stringify(ids)) : query.all())
-    counts[String(row.item_id)] = Number(row.total);
+    counts[String(row.item_id)] = {
+      active: Number(row.total) - Number(row.archived),
+      archived: Number(row.archived),
+    };
   return counts;
 }
 
@@ -121,7 +122,7 @@ export function reorderRecords(
 export function recordPage(
   db: DatabaseSync,
   options: {
-    scope?: RecordScope;
+    scope?: RecordScope | "visible";
     query?: string;
     itemId?: string;
     direct?: boolean;
@@ -133,17 +134,21 @@ export function recordPage(
     bodyLimit?: number;
   } = {},
 ) {
+  const scope =
+    options.scope === "visible" ? visibleRecords(settings(db)) : options.scope;
+  if (scope === null)
+    return { ...head(db), rows: [], total: 0, nextOffset: null };
   const clauses = [
-    options.scope === "trash" ? "deleted_at IS NOT NULL" : "deleted_at IS NULL",
+    scope === "trash" ? "deleted_at IS NOT NULL" : "deleted_at IS NULL",
   ];
   const bindings: SQLInputValue[] = [];
   const query = options.query?.toLowerCase().normalize("NFC");
-  if (options.scope === "archived")
+  if (scope === "archived")
     clauses.push("coalesce(json_extract(data, '$.archived'), 0) = 1");
-  else if (options.scope !== "trash" && options.scope !== "all")
+  else if (scope !== "trash" && scope !== "all")
     clauses.push("coalesce(json_extract(data, '$.archived'), 0) = 0");
-  if (options.scope === "inbox") clauses.push("triaged = 0");
-  if (options.scope === "home")
+  if (scope === "inbox") clauses.push("triaged = 0");
+  if (scope === "home")
     clauses.push("json_extract(data, '$.remindOnHome') = 1");
   if (options.itemId) {
     clauses.push(

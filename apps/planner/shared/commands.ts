@@ -137,6 +137,8 @@ export const payloadSchema = z.union([
   }),
   z.strictObject({
     kind: z.literal("settings"),
+    showRecords: z.boolean().optional(),
+    showArchived: z.boolean().optional(),
     theme: z.enum(["system", "light", "dark"]).optional(),
     timezone: timezone.optional(),
     initialize: z.boolean().optional(),

@@ -531,7 +531,7 @@ button:disabled {
 .preferences .setting-row small {
   margin-top: 3px;
 }
-.preferences .setting-row input {
+.preferences .setting-row input:not([type="checkbox"]) {
   width: min(100%, 218px);
 }
 .preferences .service-version {

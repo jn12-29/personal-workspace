@@ -1,4 +1,6 @@
 import test from "node:test";
+import { search } from "../server/queries.ts";
+import { review } from "../../planner/server/queries.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -253,4 +255,48 @@ test("Project links retain distinct Knowledge parents, survive theme changes and
   send({ kind: "undo", targetId: change.undoId! });
   assert.deepEqual(settings(db).projectLinks, [target, clone]);
   db.close();
+});
+
+test("Workspace search and review share record visibility without changing the source history", (t) => {
+  const db = openStore(":memory:", ":memory:");
+  t.after(() => db.close());
+  const { send } = scenario(db);
+  const current = randomUUID(),
+    archived = randomUUID();
+  for (const id of [current, archived])
+    send({
+      kind: "recordCreate",
+      id,
+      body: "会议纪要",
+      occurredOn: "2026-12-01",
+    });
+  send({
+    kind: "recordUpdate",
+    id: archived,
+    fields: { archived: true },
+    base: { archived: false },
+  });
+  const range = { from: "2026-12-01", to: "2026-12-01" };
+  function check(...ids: string[]) {
+    assert.deepEqual(
+      new Set(search(db, "会议").map((row) => row.id)),
+      new Set(ids),
+    );
+    assert.deepEqual(
+      new Set(
+        review(db, 7, { ...range, visibleOnly: true }).records.rows.map(
+          (row) => row.id,
+        ),
+      ),
+      new Set(ids),
+    );
+  }
+  check(current);
+  send({ kind: "settings", showArchived: true });
+  check(current, archived);
+  send({ kind: "settings", showRecords: false });
+  check(archived);
+  send({ kind: "settings", showArchived: false });
+  check();
+  assert.equal(review(db, 7, range).records.total, 2);
 });

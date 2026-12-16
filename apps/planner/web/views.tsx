@@ -36,7 +36,8 @@ import {
   type TreeSortRule,
 } from "../shared/tree-order.ts";
 import { post, request } from "./api.ts";
-import { workspace } from "./workspace.ts";
+import { workspace, useWorkspace } from "./workspace.ts";
+import { RecordVisibility } from "./components/record-visibility.tsx";
 import {
   Capture,
   Confirm,
@@ -132,6 +133,7 @@ export function Plan({
   openItem: (id: string) => void;
 }) {
   const [added, setAdded] = useState<Attention | null>(null);
+  const showRecords = useWorkspace().settings.showRecords !== false;
   const [folded, setFolded] = useState<(Attention | "records" | "reminders")[]>(
     () => {
       try {
@@ -257,17 +259,19 @@ export function Plan({
           />
         </Section>
       )}
-      <Records
-        scope="home"
-        reminders={{
-          today,
-          expanded: !folded.includes("reminders"),
-          toggle: () => toggleFolded("reminders"),
-        }}
-        timezone={timezone}
-        open={openRecord}
-        empty={false}
-      />
+      {showRecords && (
+        <Records
+          scope="home"
+          reminders={{
+            today,
+            expanded: !folded.includes("reminders"),
+            toggle: () => toggleFolded("reminders"),
+          }}
+          timezone={timezone}
+          open={openRecord}
+          empty={false}
+        />
+      )}
       {group("next", "接下来准备做什么？")}
       {group("later", "以后再考虑的事项会出现在这里。")}
     </>
@@ -1068,6 +1072,7 @@ export function Review({
 
   const query = new URLSearchParams({
     days,
+    records: "visible",
     limit: "50",
   });
   for (const [key, value] of Object.entries(range))
@@ -1200,6 +1205,7 @@ export function Review({
                     <span className="record-meta">
                       录入 {localDay(new Date(record.createdAt), timezone)}
                       {record.occurredOn && " · 发生 " + record.occurredOn}
+                      {record.archived && " · 已封存"}
                       {record.source === "agent" && " · Agent"}
                     </span>
                   </button>
@@ -1265,6 +1271,7 @@ export function SettingsView({
             }
           />
         </div>
+        <RecordVisibility />
       </section>
       <section>
         <h2>日期与时区</h2>

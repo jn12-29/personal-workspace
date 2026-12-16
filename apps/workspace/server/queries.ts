@@ -23,8 +23,13 @@ export function search(db: DatabaseSync, q: string) {
         id: item.id,
         title: item.title,
       })),
-    ...recordPage(db, { query: q, scope: "all", limit }).rows.map(
-      ({ id, excerpt }) => ({ kind: "record" as const, id, title: excerpt }),
+    ...recordPage(db, { query: q, scope: "visible", limit }).rows.map(
+      ({ id, excerpt, archived }) => ({
+        kind: "record" as const,
+        id,
+        title: excerpt,
+        archived,
+      }),
     ),
     ...notes(db, q, false)
       .slice(0, limit)

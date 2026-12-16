@@ -98,7 +98,10 @@ test("T02 T03 T04 T05 T06 T10 T14 T21 — records preserve the original through 
   const result = runAgentCommand(db, "apply", command);
   assert.equal(recordPage(db, { itemId: root }).rows[0].id, id);
   assert.equal(recordPage(db, { itemId: root, direct: true }).total, 0);
-  assert.deepEqual(result.patch.recordCounts, { [task]: 1, [other]: 1 });
+  assert.deepEqual(result.patch.recordCounts, {
+    [task]: { active: 1, archived: 0 },
+    [other]: { active: 1, archived: 0 },
+  });
   assert.deepEqual(
     bootstrap(db, "development", "test").recordCounts,
     result.patch.recordCounts,
@@ -240,7 +243,10 @@ test("Archiving suspends reminders and inbox membership without losing links", (
       fields: { archived },
       base: { archived: !archived },
     });
-  archive(true);
+  assert.deepEqual(archive(true).patch.recordCounts?.[itemId], {
+    active: 0,
+    archived: 1,
+  });
   for (const scope of ["active", "inbox", "home", "trash"] as const)
     assert.equal(recordPage(db, { scope }).total, 0);
   assert.equal(inboxRecordCount(db), 0);
@@ -253,13 +259,13 @@ test("Archiving suspends reminders and inbox membership without losing links", (
     links,
   );
   const before = head(db);
-  assert.equal(
+  assert.deepEqual(
     send({ kind: "recordTrash", id }).patch.recordCounts?.[itemId],
-    0,
+    { active: 0, archived: 0 },
   );
   const update = changes(db, before.epoch, before.revision);
   assert.ok(!update.reset);
-  assert.equal(update.recordCounts?.[itemId], 0);
+  assert.deepEqual(update.recordCounts?.[itemId], { active: 0, archived: 0 });
   assert.equal(recordPage(db, { scope: "archived" }).total, 0);
   send({ kind: "recordRestore", id });
   assert.equal(getRecord(db, id)?.archived, true);

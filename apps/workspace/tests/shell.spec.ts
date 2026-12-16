@@ -110,9 +110,24 @@ test("Workspace preferences and Knowledge settings share the current service add
       /^v\d/,
       /^v\d/,
     ]);
-    await page.screenshot({ path: info.outputPath("preferences.png") });
+    await page.screenshot({
+      path: info.outputPath("preferences.png"),
+      scale: "css",
+      animations: "disabled",
+    });
     await press("深色");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    const showRecords = settings.getByRole("switch", { name: "显示记录" });
+    if (info.project.name === "mobile") await showRecords.tap();
+    else await showRecords.press("Space");
+    await expect(showRecords).not.toBeChecked();
+    await settings
+      .locator(".record-visibility")
+      .screenshot({
+        path: info.outputPath("preferences-dark.png"),
+        scale: "css",
+        animations: "disabled",
+      });
     await press("Knowledge 设置");
     await expect(
       page.getByRole("heading", { name: "知识库设置" }),
@@ -133,6 +148,7 @@ test("Workspace preferences and Knowledge settings share the current service add
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await press("在工作区设置中调整");
+    await expect(showRecords).not.toBeChecked();
     await press("跟随系统");
     await press("恢复初始布局");
     await press("确认恢复");

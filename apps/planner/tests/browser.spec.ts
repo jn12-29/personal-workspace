@@ -3039,7 +3039,7 @@ test("shared review groups a pending project across devices and keeps a later ba
   expect(item.item.parentId).toBe(project.actions[0].id);
 });
 
-test("Tree opens direct records independently including archived sources", async ({
+test("Record visibility persists globally while branch folding stays local", async ({
   page,
   host,
   isMobile,
@@ -3047,7 +3047,7 @@ test("Tree opens direct records independently including archived sources", async
   const db = openDatabase(join(host.dataDir, "workspace.sqlite"));
   const { create, send } = scenario(db);
   const itemId = create("精读项目");
-  const child = create("实验方法", { parentId: itemId });
+  const child = create("实验方法");
   const id = randomUUID();
   send({
     kind: "recordCreate",
@@ -3074,6 +3074,37 @@ test("Tree opens direct records independently including archived sources", async
   });
   await ready(page, host.origin);
   await nav(page, "全部事项").click();
+  const childList = page.getByRole("group", { name: "实验方法 的关联记录" });
+  await expect(childList).toContainText("方法讨论");
+  await expect(page.getByText("保留这条原文")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /精读项目 的关联记录/ }),
+  ).toHaveCount(0);
+  const settings = page.getByRole("button", { name: "设置", exact: true });
+  await activateControl(settings);
+  const archived = page.getByRole("switch", { name: "显示封存" });
+  const records = page.getByRole("switch", { name: "显示记录" });
+  await expect(archived).not.toBeChecked();
+  await expect(records).toBeChecked();
+  if (isMobile) await archived.tap();
+  else await archived.press("Space");
+  await nav(page, "全部事项").click();
+  await expect(
+    page.getByRole("group", { name: "精读项目 的关联记录" }),
+  ).toContainText("保留这条原文");
+  await page.reload();
+  await expect(childList).toContainText("方法讨论");
+  await activateControl(settings);
+  await records.uncheck();
+  await page
+    .locator(".record-visibility")
+    .screenshot({
+      path: info.outputPath("switches.png"),
+      animations: "disabled",
+      scale: "css",
+    });
+  await nav(page, "全部事项").click();
+  await expect(childList).toHaveCount(0);
   const toggle = page.getByRole("button", { name: "精读项目 的关联记录 1 条" });
   await expect(toggle).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
