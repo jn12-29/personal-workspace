@@ -88,16 +88,16 @@ The environment profile takes precedence at its bound origin. Without a saved ad
     "Read the confirmed body, links and source references. With --scope pending, return proposed actions and human edits for this record ID, including records awaiting creation.",
   ],
   workspace: [
-    "planner workspace [active|inbox] [--limit N] [--offset N] --json",
-    "Read a page of items and the workspace epoch, revision and time zone. Default page size is 50, maximum 200. Follow nextOffset until it is null.",
+    "planner workspace [active|plan|inbox] [--limit N] [--offset N] --json",
+    "Use plan for pinned items, due follow-ups, and plans or deadlines through the next 7 days, in display order. Returns the workspace epoch, revision and time zone. Default page size is 50, maximum 200. Follow nextOffset until it is null.",
   ],
   item: [
     "planner item <UUID> [--scope pending] --json",
     "Read the confirmed item, path and children. With --scope pending, return proposed actions and human edits for this item ID, including items awaiting creation.",
   ],
   "item add": [
-    "planner item add <title> [--parent UUID] [--attention inbox|now|next|later|none]",
-    "Create one explicit item. A root defaults to inbox and a child defaults to none.",
+    "planner item add <title> [--parent UUID] [--planned DATE] [--due DATE] [--attention inbox|pinned|none]",
+    "Create one explicit item. Undated roots default to inbox. Scheduled items and children default to none. Use pinned to keep it on the plan.",
   ],
   "item done": [
     "planner item done <UUID>",
@@ -143,9 +143,9 @@ planner changes apply --file preview.json`,
     `Example intent:
 {
   "actions": [
-    { "kind": "create", "title": "阅读研究笔记", "as": "阅读", "attention": "next" },
+    { "kind": "create", "title": "阅读研究笔记", "as": "阅读", "attention": "pinned" },
     { "kind": "recordCreate", "body": "先看方法部分。", "links": [{ "item": "$阅读" }] },
-    { "kind": "move", "item": "论文 / 补对照实验", "attention": "next" }
+    { "kind": "move", "item": "论文 / 补对照实验", "attention": "pinned" }
   ]
 }
 
@@ -213,7 +213,7 @@ Connect:
 Read:
   overview                        Read confirmed plans and pending suggestions
   describe --json                Discover the server's current command schemas
-  workspace [active|inbox]        Read state, time zone and the latest revision
+  workspace [active|plan|inbox]   Read state, time zone and the latest revision
   item <UUID>                     Open an identified item
   context <UUID>                  Read one project and its records
   record list | record show       Find recorded facts and open the full text

@@ -1,3 +1,5 @@
+import { planEntries } from "../shared/plan.ts";
+import { todayIn } from "../shared/dates.ts";
 import { once } from "node:events";
 import { chmod, lstat, mkdir, stat, unlink } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -31,7 +33,7 @@ import {
 import { reject } from "./errors.ts";
 import { formatError, integer, jsonRequests, notFound } from "./http-json.ts";
 import { plannerReads } from "./planner-reads.ts";
-import { paths, resolveNamedItem } from "./queries.ts";
+import { paths, resolveNamedItem, planCandidatesSql } from "./queries.ts";
 import { recordPage } from "./records.ts";
 import { overviewMarkdown } from "./workspace-context.ts";
 import { overlayRevision } from "./change-overlay.ts";
@@ -66,7 +68,7 @@ export function agentRoutes(db: DatabaseSync, mode: Bootstrap["mode"]) {
       version: packageInfo.version,
       guide: "docs/AGENT_GUIDE.md",
       reads: [
-        "/workspace?scope=active|inbox&limit=50&offset=0",
+        "/workspace?scope=active|plan|inbox&limit=50&offset=0",
         "/items/:id?scope=pending",
         "/items/resolve?name=TITLE_OR_PATH",
         "/records?scope=active|inbox|home|archived|all|trash&q=&item=UUID&direct=1&from=YYYY-MM-DD&to=YYYY-MM-DD&limit=30&offset=0",
@@ -153,34 +155,49 @@ export function agentRoutes(db: DatabaseSync, mode: Bootstrap["mode"]) {
   });
   routes.get("/workspace", (req, res) => {
     const scope = req.query.scope ?? "active";
-    if (scope !== "active" && scope !== "inbox")
-      reject("BAD_QUERY", "请选择 active 或 inbox。");
+    if (scope !== "active" && scope !== "plan" && scope !== "inbox")
+      reject("BAD_QUERY", "请选择 active、plan 或 inbox。");
     const where =
-      scope === "active"
+      scope !== "inbox"
         ? activeSql
         : activeSql + " AND attention = 'inbox' AND lifecycle = 'open'";
     const limit = integer(req.query.limit, 50);
     const offset = integer(req.query.offset);
     if (limit < 1 || limit > 200)
       reject("BAD_QUERY", "每页事项数量须为 1 至 200。");
-    const rows = items(
-      db,
-      where + " ORDER BY sibling_rank, id LIMIT ? OFFSET ?",
-      limit,
-      offset,
-    );
-    const total = Number(
-      db.prepare("SELECT count(*) AS n FROM items WHERE " + where).get()!.n,
-    );
+    const preferences = settings(db);
+    const today = todayIn(preferences.timezone ?? "UTC");
+    const plan =
+      scope === "plan"
+        ? planEntries(items(db, planCandidatesSql), today)
+        : undefined;
+    const rows = plan
+      ? plan.slice(offset, offset + limit).map(({ item }) => item)
+      : items(
+          db,
+          where +
+            (scope === "inbox"
+              ? " ORDER BY attention_rank"
+              : " ORDER BY sibling_rank") +
+            ", id LIMIT ? OFFSET ?",
+          limit,
+          offset,
+        );
+    const total =
+      plan?.length ??
+      Number(
+        db.prepare("SELECT count(*) AS n FROM items WHERE " + where).get()!.n,
+      );
     res.json({
       ...head(db),
       reviewRevision: overlayRevision(db),
       mode,
       version: packageInfo.version,
-      settings: settings(db),
+      settings: preferences,
+      ...(plan && { today }),
       items: rows,
       childCounts:
-        scope === "active"
+        scope !== "inbox"
           ? childCounts(
               db,
               rows.map(({ id }) => id),

@@ -479,12 +479,11 @@ kbd {
   width: 14px;
   color: var(--muted);
 }
-.indicator {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
+.plan-pin[aria-pressed="true"] {
+  color: var(--accent);
+}
+.plan-pin[aria-pressed="true"] svg {
+  fill: currentColor;
 }
 .rows {
   position: relative;
@@ -725,8 +724,7 @@ kbd {
   padding: 5px;
   box-shadow: var(--shadow);
 }
-.popup button,
-.popup .menu-group summary {
+.popup button {
   width: 100%;
   text-align: left;
   padding: 7px 9px;
@@ -734,14 +732,7 @@ kbd {
   border-radius: 6px;
   font-size: 13px;
 }
-.popup .menu-group summary {
-  list-style: revert;
-}
-.popup .menu-group button {
-  padding-left: 16px;
-}
-.popup button:hover,
-.popup .menu-group summary:hover {
+.popup button:hover {
   background: var(--tint);
 }
 .tree-sort .popup {
@@ -1422,7 +1413,6 @@ kbd {
     padding-left: 4px;
   }
   .popup button,
-  .popup .menu-group summary,
   .button,
   .segmented button,
   .child-link {

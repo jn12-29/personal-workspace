@@ -222,7 +222,9 @@ export function SearchPanel({
                     <span>
                       {item.title}
                       <small>
-                        事项 · {path || labels.attention[item.attention]}
+                        事项{path && " · " + path}
+                        {item.attention !== "none" &&
+                          " · " + labels.attention[item.attention]}
                         {!active(item)
                           ? " · " +
                             (item.deletedAt
@@ -605,7 +607,7 @@ export function SyncPanel({
                       })
                     }
                   >
-                    移到未安排的根层
+                    移到根层
                   </button>
                 </>
               )}

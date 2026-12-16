@@ -29,7 +29,7 @@ export function seed(
     lifecycle: terminal ? ("done" as const) : ("open" as const),
     siblingRank: index * 2048,
     attentionRank: index * 2048,
-    plannedDate: null,
+    plannedDate: index >= 106 && index < 150 ? time.slice(0, 10) : null,
     dueDate: null,
     followupDate: null,
     seriesId: null,
@@ -56,7 +56,7 @@ export function seed(
           randomUUID(),
           roots[i % roots.length],
           terminal,
-          i < 106 ? "now" : i < 150 ? "next" : i < 200 ? "inbox" : "none",
+          i < 106 ? "pinned" : i < 150 ? "none" : i < 200 ? "inbox" : "none",
         ),
       );
     }

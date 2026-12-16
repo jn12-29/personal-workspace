@@ -1,3 +1,4 @@
+import { planEntries } from "../shared/plan.ts";
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { projectLink } from "../shared/commands.ts";
@@ -13,7 +14,8 @@ import {
   productName,
   type Item,
 } from "../shared/model.ts";
-import { validDate, validTimezone } from "../shared/dates.ts";
+import { migratePlan, migratePlanJson } from "../shared/migrate-plan.ts";
+import { todayIn, validDate, validTimezone } from "../shared/dates.ts";
 import {
   integrity,
   head,
@@ -110,19 +112,21 @@ function renderMarkdown(db: DatabaseSync) {
         .join("")
     );
   };
-  const plan = ["now", "next", "later", "inbox"]
+  const today = todayIn(settings(db).timezone ?? "UTC");
+  const plan = planEntries(visible, today)
     .map(
-      (group) =>
-        "### " +
-        labels.attention[group as keyof typeof labels.attention] +
-        "\n\n" +
-        visible
-          .filter((item) => active(item) && item.attention === group)
-          .sort(byAttention)
-          .map((item) => "- " + line(item) + "\n")
-          .join(""),
+      ({ item }) =>
+        "- " +
+        (item.attention === "pinned" ? "置顶 · " : "") +
+        line(item) +
+        "\n",
     )
-    .join("\n");
+    .join("");
+  const inbox = visible
+    .filter((item) => item.lifecycle === "open" && item.attention === "inbox")
+    .sort(byAttention)
+    .map((item) => "- " + line(item) + "\n")
+    .join("");
   const history = visible
     .filter((item) => !active(item))
     .sort((a, b) => b.endedAt!.localeCompare(a.endedAt!))
@@ -142,6 +146,8 @@ function renderMarkdown(db: DatabaseSync) {
     (groups.get(null) ?? []).map((item) => branch(item, 0)).join("") +
     "\n## 规划\n\n" +
     plan +
+    "\n## 待整理事项\n\n" +
+    inbox +
     "\n## 历史\n\n" +
     history +
     "\n## 记录\n\n" +
@@ -286,6 +292,7 @@ export function importJson(db: DatabaseSync, input: string) {
   const envelope = headerSchema.parse(JSON.parse(input));
   if (digest(JSON.stringify(envelope.data)) !== envelope.checksum)
     throw new Error("Export checksum does not match.");
+  if (envelope.schemaVersion < 9) migratePlan(envelope.data);
   const content = (
     envelope.schemaVersion < 6
       ? dataSchema.extend({
@@ -293,6 +300,14 @@ export function importJson(db: DatabaseSync, input: string) {
         })
       : dataSchema
   ).parse(envelope.data);
+  if (envelope.schemaVersion < 9) {
+    for (const operation of content.operations) {
+      if (operation.result)
+        operation.result = migratePlanJson(operation.result);
+      if (operation.changes)
+        operation.changes = migratePlanJson(operation.changes);
+    }
+  }
   if (
     new Set(content.items.map((item) => item.id)).size !==
       content.items.length ||

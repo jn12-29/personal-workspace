@@ -197,7 +197,7 @@ const enumChoices: Partial<
   ],
   order: [
     { value: "tree", label: "事项树" },
-    { value: "attention", label: "注意力" },
+    { value: "attention", label: "待整理事项" },
   ],
   repeatPolicy: [
     { value: "skip", label: "跳过本次" },

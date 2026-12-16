@@ -4,7 +4,7 @@ import { request } from "node:http";
 import { agentSocketPath, development, loadProduction } from "./config.js";
 
 const usage =
-  "agent [--workspace | --dev | --config PATH] {describe | workspace [active|inbox] | item ID | search QUERY [SCOPE] [OFFSET] | review [DAYS] | activity [OFFSET] | preview | apply | undo}\n" +
+  "agent [--workspace | --dev | --config PATH] {describe | workspace [active|plan|inbox] | item ID | search QUERY [SCOPE] [OFFSET] | review [DAYS] | activity [OFFSET] | preview | apply | undo}\n" +
   "preview, apply and undo read a JSON command from stdin.";
 
 function query(path: string, values: Record<string, string>) {

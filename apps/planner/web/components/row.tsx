@@ -11,14 +11,13 @@ import {
   MoreHorizontal,
   Move,
   PanelRight,
+  Pin,
   Undo2,
 } from "lucide-react";
 import type { Payload } from "../../shared/commands.ts";
 import {
   active,
-  attentions,
   labels,
-  type Attention,
   type ChildCount,
   type DateField,
   type Item,
@@ -27,7 +26,8 @@ import { dateLabel, dateSymbols } from "../selectors.ts";
 import { TextField } from "./field.tsx";
 
 export type Order = "tree" | "attention";
-export type RowContext = "list" | "tree" | "history" | "schedule" | "agenda";
+export type RowContext =
+  "plan" | "list" | "tree" | "history" | "schedule" | "agenda";
 export interface RowActions {
   open: (item: Item) => void;
   focus: (id: string) => void;
@@ -117,7 +117,6 @@ export function Row({
   selecting,
   selected,
   syncing,
-  orderable = true,
   dropDate,
   eventFields,
   batchSize,
@@ -137,7 +136,6 @@ export function Row({
   selecting?: boolean;
   selected?: boolean;
   syncing?: boolean;
-  orderable?: boolean;
   dropDate?: string;
   eventFields?: DateField[];
   batchSize?: number;
@@ -148,6 +146,13 @@ export function Row({
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const ended = !active(item);
+  const pinned = item.attention === "pinned";
+  const togglePin = () =>
+    actions.execute({
+      kind: "move",
+      id: item.id,
+      attention: pinned ? "none" : "pinned",
+    });
   const waiting = item.lifecycle === "waiting";
   const count = Math.max(children?.length ?? 0, progress?.total ?? 0);
   const finished = Math.max(
@@ -194,7 +199,8 @@ export function Row({
           (field) => field !== "followupDate" || waiting,
         ));
   const moveAllowed =
-    orderable && !ended && (context === "tree" || context === "list");
+    !ended &&
+    (context === "tree" || (context === "list" && item.attention === "inbox"));
   const agenda = context === "agenda";
   const dateBadges = dates.map((field) => (
     <DateBadge
@@ -370,15 +376,29 @@ export function Row({
                 : labels.lifecycle[item.lifecycle]}
             </span>
           )}
-          {context === "tree" && item.attention !== "none" && (
-            <span>{labels.attention[item.attention]}</span>
-          )}
+          {!ended &&
+            context !== "plan" &&
+            (pinned || (context === "tree" && item.attention === "inbox")) && (
+              <span>{labels.attention[item.attention]}</span>
+            )}
           {!agenda && dateBadges}
           {syncing && <span className="pending-label">待同步</span>}
         </div>
       </div>
       {agenda && <div className="agenda-date-types">{dateBadges}</div>}
       <div className="row-actions">
+        {context === "plan" && (
+          <button
+            type="button"
+            className="icon-button plan-pin"
+            aria-label={(pinned ? "取消置顶 " : "置顶 ") + item.title}
+            title={pinned ? "取消置顶" : "置顶"}
+            aria-pressed={pinned}
+            onClick={togglePin}
+          >
+            <Pin />
+          </button>
+        )}
         {moveAllowed && (
           <span
             className="icon-button drag-handle"
@@ -420,20 +440,19 @@ export function Row({
             {menuItem("选择", () => actions.select(item))}
             {!ended && (
               <>
-                <details className="menu-group">
-                  <summary>安排到</summary>
-                  {attentions
-                    .filter((group) => group !== item.attention)
-                    .map((group: Attention) =>
-                      menuItem(labels.attention[group], () =>
-                        actions.execute({
-                          kind: "move",
-                          id: item.id,
-                          attention: group,
-                        }),
-                      ),
-                    )}
-                </details>
+                {context !== "plan" &&
+                  menuItem(pinned ? "取消置顶" : "置顶", togglePin)}
+                {!pinned &&
+                  menuItem(
+                    item.attention === "inbox" ? "移出待整理" : "移到待整理",
+                    () =>
+                      actions.execute({
+                        kind: "move",
+                        id: item.id,
+                        attention:
+                          item.attention === "inbox" ? "none" : "inbox",
+                      }),
+                  )}
                 {menuItem("移动到…", () => actions.parent([item]))}
                 {menuItem("调整日期…", () => actions.editDate(item))}
                 {menuItem(waiting ? "解除等待" : "设为等待", () =>

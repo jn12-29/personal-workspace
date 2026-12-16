@@ -26,7 +26,7 @@ test("A23 T17 — service measurements with 5,000 active Items, 1,000 history an
   assert.equal(plan.items.length, 200);
   assert.equal(plan.revision, initial.revision);
   assert.equal(
-    initial.items.filter((item) => item.attention === "now").length,
+    initial.items.filter((item) => item.attention === "pinned").length,
     100,
   );
   assert.equal(history(db, "done", 0, 0).total, 1_000);
@@ -35,7 +35,7 @@ test("A23 T17 — service measurements with 5,000 active Items, 1,000 history an
   const root = initial.items.find((item) => !item.parentId)!;
   const now = new Date();
   const today = localDay(now, "Asia/Shanghai");
-  const waiting = initial.items.find((item) => item.attention === "now")!;
+  const waiting = initial.items.find((item) => item.attention === "pinned")!;
   const far = initial.items.find((item) => item.title === "验证事项 200")!;
   assert.ok(!plan.items.some((item) => item.id === far.id));
   send({ kind: "wait", id: waiting.id });
@@ -149,11 +149,11 @@ test("A23 T17 — service measurements with 5,000 active Items, 1,000 history an
     assert.ok(text.includes("## 近期记录") && text.includes("## 实际结束"));
     assert.ok(!text.split("## 待审阅建议")[0].includes("未保存进计划的建议"));
     const inProgress = text.slice(
-      text.indexOf("## 当前"),
-      text.indexOf("## 接下来"),
+      text.indexOf("## 规划"),
+      text.indexOf("## 等待与跟进"),
     );
     const waitingTitle = getItem(db, waiting.id)!.title;
-    assert.ok(!inProgress.includes(waitingTitle));
+    assert.ok(inProgress.includes(waitingTitle));
     assert.ok(
       text
         .slice(text.indexOf("## 等待与跟进"), text.indexOf("## 逾期截止"))

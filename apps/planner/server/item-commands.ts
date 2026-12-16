@@ -1,4 +1,5 @@
 import {
+  initialAttention,
   active,
   editableFields,
   labels,
@@ -296,7 +297,7 @@ function restore(
       } else {
         reject(
           "RESTORE_ANCESTOR",
-          "上级事项已结束。选择恢复必要的上级，或移到未安排的根层。",
+          "上级事项已结束。选择恢复必要的上级，或移到根层。",
         );
       }
     }
@@ -409,14 +410,15 @@ function permanent(m: Mutation, id: string | null) {
 
 export function applyItem(m: Mutation, command: SingleCommand): string {
   if (command.kind === "create") {
-    const attention =
-      command.attention ?? (command.parentId ? "none" : "inbox");
+    const attention = initialAttention(command);
     createItem(m, { ...command, attention }, command);
     return command.parentId
       ? "已添加子事项"
       : attention === "inbox"
         ? "已记下，待整理"
-        : "已添加到" + labels.attention[attention];
+        : attention === "pinned"
+          ? "已添加并置顶"
+          : "已添加事项";
   }
   if (command.kind === "permanent") return permanent(m, command.id);
   const item = m.item(command.id);
@@ -443,6 +445,11 @@ export function applyItem(m: Mutation, command: SingleCommand): string {
         item.attention === "inbox"
           ? "none"
           : item.attention;
+      if (
+        command.order === "attention" &&
+        (command.attention ?? assigned) !== "inbox"
+      )
+        reject("INVALID_ORDER", "只有待整理事项可手动调整列表顺序。");
       m.setMember(
         item,
         command.parentId === undefined ? item.parentId : command.parentId,
@@ -450,8 +457,11 @@ export function applyItem(m: Mutation, command: SingleCommand): string {
         command.order,
         command.beforeId,
       );
-      return command.attention
-        ? "已移到" + labels.attention[command.attention]
+      if (command.attention === "pinned") return "已置顶";
+      if (command.attention === "none")
+        return item.attention === "pinned" ? "已取消置顶" : "已整理";
+      return command.attention === "inbox" && item.attention !== "inbox"
+        ? "已移到待整理"
         : "已调整位置";
     }
     case "wait":

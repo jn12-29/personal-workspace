@@ -98,12 +98,14 @@ export function Confirm({
 
 export function Capture({
   attention = "inbox",
+  plannedDate,
   parentId = null,
   global = false,
   recordFor,
   onAdded,
 }: {
   attention?: Attention;
+  plannedDate?: string;
   parentId?: string | null;
   global?: boolean;
   recordFor?: string;
@@ -146,6 +148,7 @@ export function Capture({
             title,
             notes,
             attention,
+            plannedDate,
             parentId,
           }
         : {
@@ -173,9 +176,11 @@ export function Capture({
       ? "快速记录"
       : parentId
         ? "添加子事项"
-        : attention === "none"
-          ? "添加根事项"
-          : "添加到" + labels.attention[attention];
+        : plannedDate
+          ? "添加到今天"
+          : attention === "none"
+            ? "添加根事项"
+            : "添加到" + labels.attention[attention];
   return (
     <div className="capture-wrap">
       <form
@@ -305,7 +310,6 @@ export function Section({
   toggle,
   add,
   actions,
-  highlighted,
   dropAttention,
   dropDate,
 }: {
@@ -316,7 +320,6 @@ export function Section({
   toggle?: () => void;
   add?: () => void;
   actions?: ReactNode;
-  highlighted?: boolean;
   dropAttention?: Attention;
   dropDate?: string;
 }) {
@@ -335,7 +338,6 @@ export function Section({
         {toggle ? (
           <h2>
             <SectionToggle open={open} toggle={toggle}>
-              {highlighted && <span className="indicator" />}
               {title}
               <small className="motion-number" key={count}>
                 {count}

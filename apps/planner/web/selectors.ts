@@ -48,26 +48,6 @@ export const pathText = (item: Item, items: ReadonlyMap<string, Item>) =>
     .map((parent) => parent.title)
     .join(" / ");
 
-export function reminders(item: Item, today: string) {
-  if (!active(item)) return [];
-  const flags: number[] = [];
-  if (item.dueDate && item.dueDate <= today)
-    flags.push(item.dueDate < today ? 0 : 1);
-  if (
-    item.lifecycle === "waiting" &&
-    item.followupDate &&
-    item.followupDate <= today
-  )
-    flags.push(2);
-  if (
-    item.lifecycle === "open" &&
-    item.plannedDate &&
-    item.plannedDate <= today
-  )
-    flags.push(item.plannedDate < today ? 3 : 4);
-  return flags;
-}
-
 export interface DateEvent {
   item: Item;
   date: string;

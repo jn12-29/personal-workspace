@@ -23,9 +23,7 @@ function signature(item: Item | undefined, items: ReadonlyMap<string, Item>) {
       .join("/"),
     lifecycle: item.lifecycle,
     attention:
-      !item.plannedDate && ["now", "next"].includes(item.attention)
-        ? item.attention
-        : "",
+      !item.plannedDate && item.attention === "pinned" ? item.attention : "",
     dates: fields.map((field) =>
       field === "followupDate" && item.lifecycle !== "waiting"
         ? null

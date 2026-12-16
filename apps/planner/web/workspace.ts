@@ -1,7 +1,9 @@
+import { migratePlan } from "../shared/migrate-plan.ts";
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { useSyncExternalStore } from "react";
 import type { Envelope, Payload } from "../shared/commands.ts";
 import {
+  initialAttention,
   active,
   byAttention,
   bySibling,
@@ -98,7 +100,7 @@ function optimistic(
         title: payload.title,
         notes: payload.notes ?? "",
         parentId: payload.parentId ?? null,
-        attention: payload.attention ?? (payload.parentId ? "none" : "inbox"),
+        attention: initialAttention(payload),
         lifecycle: "open",
         siblingRank: Number.MAX_SAFE_INTEGER,
         attentionRank: Number.MAX_SAFE_INTEGER,
@@ -256,8 +258,16 @@ class Workspace {
 
   private async restoreOutbox() {
     try {
-      this.db = await openDB<LocalDatabase>("xu-planner-local", 1, {
-        upgrade(db) {
+      this.db = await openDB<LocalDatabase>("xu-planner-local", 2, {
+        async upgrade(db, oldVersion, _newVersion, tx) {
+          if (oldVersion === 1) {
+            const outbox = tx.objectStore("outbox");
+            for (const entry of await outbox.getAll()) {
+              migratePlan(entry);
+              await outbox.put(entry);
+            }
+            return;
+          }
           db.createObjectStore("outbox", { keyPath: "id" });
           db.createObjectStore("preferences");
         },

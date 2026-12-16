@@ -1,7 +1,7 @@
 import type { PlannerRecord, recordEditable } from "./records.ts";
 
 export const productName = "Personal Planner";
-export const attentions = ["inbox", "now", "next", "later", "none"] as const;
+export const attentions = ["inbox", "pinned", "none"] as const;
 export const lifecycles = ["open", "waiting", "done", "cancelled"] as const;
 export const dateFields = ["plannedDate", "dueDate", "followupDate"] as const;
 export const periods = ["day", "week", "month", "year"] as const;
@@ -170,10 +170,8 @@ export const labels = {
   inbox: "随想记",
   attention: {
     inbox: "待整理",
-    now: "当前",
-    next: "接下来",
-    later: "以后",
-    none: "未安排",
+    pinned: "置顶",
+    none: "未置顶",
   },
   lifecycle: {
     open: "未完成",
@@ -198,6 +196,18 @@ export function active(item: Item): boolean {
   return (
     !item.deletedAt &&
     (item.lifecycle === "open" || item.lifecycle === "waiting")
+  );
+}
+
+export function initialAttention(item: {
+  attention?: Attention;
+  parentId?: string | null;
+  plannedDate?: string | null;
+  dueDate?: string | null;
+}): Attention {
+  return (
+    item.attention ??
+    (item.parentId || item.plannedDate || item.dueDate ? "none" : "inbox")
   );
 }
 

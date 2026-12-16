@@ -43,7 +43,7 @@ test("T02 T03 T04 T05 T06 T10 T14 T21 — records preserve the original through 
   assert.equal(head(db).epoch, epoch);
   const { create, send } = scenario(db);
   const legacy = create("仍是旧的待整理事项");
-  const root = create("研究计划", { attention: "now" });
+  const root = create("研究计划", { attention: "pinned" });
   const other = create("另一主线", { attention: "none" });
   const id = randomUUID();
   const original =
@@ -79,7 +79,7 @@ test("T02 T03 T04 T05 T06 T10 T14 T21 — records preserve the original through 
           id: task,
           title: "检查实验结果",
           parentId: root,
-          attention: "next",
+          attention: "pinned",
         },
         { kind: "recordLink", id, itemId: task, role: "source" },
         { kind: "recordLink", id, itemId: other, role: "related" },

@@ -39,7 +39,7 @@ test("Navigate, edit, link and restore work across apps", async ({
       "实验草稿",
     );
     await button("项目关联").click();
-    await page.getByLabel("规划事项").selectOption(s.pid);
+    await page.getByRole("combobox", { name: "规划事项" }).selectOption(s.pid);
     await button("建立关联").click();
     await expect
       .poll(
@@ -121,13 +121,11 @@ test("Workspace preferences and Knowledge settings share the current service add
     if (info.project.name === "mobile") await showRecords.tap();
     else await showRecords.press("Space");
     await expect(showRecords).not.toBeChecked();
-    await settings
-      .locator(".record-visibility")
-      .screenshot({
-        path: info.outputPath("preferences-dark.png"),
-        scale: "css",
-        animations: "disabled",
-      });
+    await settings.locator(".record-visibility").screenshot({
+      path: info.outputPath("preferences-dark.png"),
+      scale: "css",
+      animations: "disabled",
+    });
     await press("Knowledge 设置");
     await expect(
       page.getByRole("heading", { name: "知识库设置" }),

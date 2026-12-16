@@ -6,6 +6,7 @@ import {
   Clock3,
   Folder,
   Pause,
+  Pin,
   Play,
   Repeat2,
   X,
@@ -14,7 +15,6 @@ import Markdown from "react-markdown";
 import { addDays, daysApart } from "../../shared/dates.ts";
 import {
   active,
-  attentions,
   dateFields,
   labels,
   periods,
@@ -371,26 +371,25 @@ export function Detail({
       </section>
       <section className="detail-section">
         <h3>组织与计划</h3>
-        <label className="detail-field">
-          <span>安排</span>
-          <select
+        <div className="detail-field">
+          <span>规划</span>
+          <button
+            type="button"
+            className="button quiet plan-pin"
             disabled={ended}
-            value={item.attention}
-            onChange={(event) =>
+            aria-pressed={item.attention === "pinned"}
+            onClick={() =>
               actions.execute({
                 kind: "move",
                 id: item.id,
-                attention: event.target.value as Item["attention"],
+                attention: item.attention === "pinned" ? "none" : "pinned",
               })
             }
           >
-            {attentions.map((group) => (
-              <option value={group} key={group}>
-                {labels.attention[group]}
-              </option>
-            ))}
-          </select>
-        </label>
+            <Pin />
+            {item.attention === "pinned" ? "取消置顶" : "置顶"}
+          </button>
+        </div>
         <div className="detail-field">
           <span>归属</span>
           <button

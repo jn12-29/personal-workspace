@@ -105,7 +105,6 @@ type Overlay =
 const preferencesKey = "xu-view-preferences";
 function loadPreferences(): {
   expanded: string[];
-  later: boolean;
   compact: boolean;
   welcomed?: boolean;
 } {
@@ -113,12 +112,11 @@ function loadPreferences(): {
     return (
       JSON.parse(localStorage.getItem(preferencesKey) ?? "null") ?? {
         expanded: [],
-        later: false,
         compact: false,
       }
     );
   } catch {
-    return { expanded: [], later: false, compact: false };
+    return { expanded: [], compact: false };
   }
 }
 const views: View[] = [...navigation.map(([key]) => key), "settings", "review"];
@@ -823,8 +821,6 @@ export function App({ host }: { host?: Host }) {
         today={today}
         row={render}
         inbox={() => navigate({ view: "inbox", journalScope: "inbox" })}
-        later={preferences.later}
-        setLater={(later) => setPreferences((value) => ({ ...value, later }))}
         inboxOnly={route.view === "inbox"}
         journalScope={route.journalScope ?? "active"}
         setJournalScope={(journalScope) =>
@@ -1184,7 +1180,9 @@ export function App({ host }: { host?: Host }) {
                 </option>
                 {attentions.map((key) => (
                   <option key={key} value={key}>
-                    {labels.attention[key]}
+                    {key === "none"
+                      ? "取消置顶 / 移出待整理"
+                      : labels.attention[key]}
                   </option>
                 ))}
               </select>

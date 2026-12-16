@@ -914,7 +914,7 @@ export function RecordDetail({
                           id: uuid(),
                           title,
                           parentId: parent || null,
-                          attention: parent ? "none" : "next",
+                          attention: "none",
                         })),
                       })
                     )

@@ -11,7 +11,7 @@ export async function services(loopbackProxyOrigins: string[] = []) {
   await mkdir(join(storage.directory, "Data"));
   const db = openDatabase(join(storage.directory, "Data", "workspace.sqlite"));
   const { create, send } = scenario(db);
-  const pid = create("研究计划", { attention: "now" });
+  const pid = create("研究计划", { attention: "pinned" });
   create("阅读论文", { parentId: pid });
   send({
     kind: "recordCreate",

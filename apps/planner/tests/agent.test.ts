@@ -45,7 +45,10 @@ test("AG01–AG04 — local CLI, atomic preview/apply, concurrency and browser u
   const socket = agentSocketPath(storage.dataDir);
   assert.equal((await lstat(dirname(socket))).mode & 0o777, 0o700);
   assert.equal((await lstat(socket)).mode & 0o777, 0o600);
-  assert.equal((await fetch(host.origin + "/api/agent/v2/describe")).status, 404);
+  assert.equal(
+    (await fetch(host.origin + "/api/agent/v2/describe")).status,
+    404,
+  );
 
   const cli = (args: string[], body?: object) =>
     new Promise<{ status: number; data: unknown }>((resolve, reject) => {
@@ -75,7 +78,8 @@ test("AG01–AG04 — local CLI, atomic preview/apply, concurrency and browser u
   assert.equal(describe.status, 0);
   assert.ok(!Object.hasOwn(describe.data as object, "apiVersion"));
   assert.equal(
-    (describe.data as { writes: { apply: { path: string } } }).writes.apply.path,
+    (describe.data as { writes: { apply: { path: string } } }).writes.apply
+      .path,
     "/api/agent/apply",
   );
   assert.ok(
@@ -148,7 +152,7 @@ test("AG01–AG04 — local CLI, atomic preview/apply, concurrency and browser u
       kind: "agentBatch",
       summary: "整理换证准备",
       actions: [
-        { kind: "move", id: inbox, parentId: parent, attention: "next" },
+        { kind: "move", id: inbox, parentId: parent, attention: "pinned" },
         {
           kind: "update",
           id: inbox,

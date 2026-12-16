@@ -1,3 +1,4 @@
+import { migratePlan } from "../../shared/migrate-plan.ts";
 import { useEffect, useRef, useState } from "react";
 import type {
   ChangeDraft,
@@ -13,7 +14,10 @@ const key = (id: string, type: "draft" | "commit") =>
 function readLocal<T>(id: string, type: "draft" | "commit"): T | undefined {
   try {
     const value = localStorage.getItem(key(id, type));
-    return value ? (JSON.parse(value) as T) : undefined;
+    if (!value) return;
+    const saved = JSON.parse(value) as T;
+    migratePlan(saved);
+    return saved;
   } catch {
     return undefined;
   }

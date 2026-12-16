@@ -42,6 +42,7 @@ planner doctor
 ## 查找与直接操作
 
 ```sh
+planner workspace plan --json
 planner workspace inbox --json
 planner search '样本 + 校验' --type all --json
 planner context PROJECT_UUID --limit 20 --json
@@ -50,8 +51,12 @@ planner record list --scope home --json
 planner capture '新的观察，稍后整理'
 planner capture '下次回顾时核对这段记录' --remind-on-home
 planner record add '完成对照组复核' --link '科研 / 项目名称'
-planner item add '核对原始读数' --parent PROJECT_UUID --attention next
+planner item add '核对原始读数' --parent PROJECT_UUID --planned 2027-01-04 --due 2027-01-06
 ```
+
+`planner workspace plan --json` 调用 `GET /api/agent/workspace?scope=plan`，按规划页顺序分页返回事项和工作区日期 `today`。置顶优先，随后是已到截止日、待跟进、已到计划日和未来 7 天的计划或截止。同一事项只返回一次。用 `workspace active` 查询全部活跃事项。
+
+创建或移动事项时，`attention` 可设为 `pinned`（置顶）、`none`（取消置顶或移出待整理）或 `inbox`（待整理）。有日期的事项和子项默认不置顶，无日期的根事项默认待整理。用 `update` 的 `plannedDate`、`dueDate` 调整日期。仅待整理列表支持 `order: "attention"`，事项树使用 `order: "tree"`。
 
 `planner record list --scope all --item UUID --direct` 只列直接关联的记录，省略 `--direct` 可查看整个分支。
 
@@ -98,7 +103,7 @@ planner changes discard BATCH_UUID --context observed.json
      "actions": [
        { "kind": "create", "title": "阅读研究笔记", "as": "阅读" },
        { "kind": "recordCreate", "body": "先看方法部分。", "links": [{ "item": "$阅读" }] },
-       { "kind": "move", "item": "论文 / 补对照实验", "attention": "next" }
+       { "kind": "move", "item": "论文 / 补对照实验", "attention": "pinned" }
      ]
    }
    ```

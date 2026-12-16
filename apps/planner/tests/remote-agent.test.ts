@@ -177,13 +177,34 @@ test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the brows
       "add",
       "实测中文 + Quotes",
       "--attention",
-      "next",
+      "pinned",
     );
-    const beta = await cli("item", "add", "Second item");
+    const beta = await cli(
+      "item",
+      "add",
+      "Second item",
+      "--planned",
+      "2001-01-07",
+      "--attention",
+      "inbox",
+    );
     const page = await cli("workspace", "active", "--limit", "1");
     assert.equal(page.items.length, 1);
     assert.equal(page.total, 2);
     assert.equal(page.nextOffset, 1);
+    const plan = await cli("workspace", "plan");
+    assert.deepEqual(plan.items, [...alpha.patch.items, ...beta.patch.items]);
+    assert.equal(plan.total, 2);
+    assert.equal(plan.nextOffset, null);
+    const nextPlan = await cli(
+      "workspace",
+      "plan",
+      "--limit",
+      "1",
+      "--offset",
+      "1",
+    );
+    assert.deepEqual(nextPlan.items, beta.patch.items);
 
     const snapshot = await (await fetch(origin + "/api/bootstrap")).json();
     assert.equal(snapshot.epoch, page.epoch);
@@ -322,7 +343,7 @@ test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the brows
     const cancelled = journal.create("取消旧对照", { parentId: item.id });
     const next = journal.create("提交结果复核", {
       parentId: item.id,
-      attention: "next",
+      attention: "pinned",
       plannedDate: "2001-01-08",
     });
     journal.create("提交结果复核", { parentId: beta.patch.items[0].id });
@@ -338,7 +359,7 @@ test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the brows
       });
       journal.create("后续检查 " + index, {
         parentId: item.id,
-        attention: "later",
+        attention: "none",
       });
     }
     journal.db.close();

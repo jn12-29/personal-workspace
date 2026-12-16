@@ -9,13 +9,9 @@ import {
   NotebookPen,
   CalendarDays,
 } from "lucide-react";
-import {
-  attentionRows,
-  dateLabel,
-  reminders,
-  childrenByParent,
-} from "../../planner/web/selectors.ts";
+import { dateLabel, childrenByParent } from "../../planner/web/selectors.ts";
 import { localDay, prettyDate } from "../../planner/shared/dates.ts";
+import { planEntries } from "../../planner/shared/plan.ts";
 import { active } from "../../planner/shared/model.ts";
 import { workspace, useWorkspace } from "../../planner/web/workspace.ts";
 import { plan, note } from "./layout.ts";
@@ -44,12 +40,7 @@ export function Home({
     now,
     state.settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
   );
-  const tasks = [
-    ...new Set([
-      ...attentionRows(items, "now"),
-      ...[...items.values()].filter((i) => reminders(i, today).length),
-    ]),
-  ];
+  const tasks = planEntries(items.values(), today);
   const groups = childrenByParent(items);
   const projects = [...new Set(links.map((l) => l.project))]
     .map((id) => items.get(id))
@@ -74,7 +65,7 @@ export function Home({
       <WorkspaceSearch open={open} />
       <section>
         <header>
-          <h2>今天</h2>
+          <h2>规划事项</h2>
           <button onClick={() => open(plan({ view: "plan" }))}>
             打开规划 <ArrowUpRight />
           </button>
@@ -84,18 +75,9 @@ export function Home({
             {state.status === "loading" ? "正在读取规划…" : "规划服务未连接"}
           </p>
         ) : !tasks.length ? (
-          <p>今天没有待处理的事项。</p>
+          <p>暂无规划事项。</p>
         ) : (
-          tasks.slice(0, 8).map((i) => {
-            const [flag] = reminders(i, today);
-            const field =
-              flag === 2
-                ? "followupDate"
-                : flag >= 3
-                  ? "plannedDate"
-                  : i.dueDate
-                    ? "dueDate"
-                    : "plannedDate";
+          tasks.slice(0, 8).map(({ item: i, field }) => {
             const needsReview =
               (groups.get(i.id) ?? []).some(active) ||
               i.lifecycle === "waiting";
@@ -118,7 +100,8 @@ export function Home({
                 <button className="line" onClick={detail}>
                   <span>{i.title}</span>
                   <small>
-                    {i[field] ? dateLabel(field, i[field], today) : "当前"}
+                    {i.attention === "pinned" && (field ? "置顶 · " : "置顶")}
+                    {field && dateLabel(field, i[field]!, today)}
                   </small>
                 </button>
               </div>

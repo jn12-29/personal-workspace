@@ -137,6 +137,8 @@ try {
       scope: { type: "string" },
       parent: { type: "string" },
       attention: { type: "string" },
+      planned: { type: "string" },
+      due: { type: "string" },
       item: { type: "string" },
       type: { type: "string" },
       days: { type: "string" },
@@ -373,6 +375,8 @@ try {
               title: argument,
               parentId: values.parent,
               attention: values.attention,
+              plannedDate: values.planned,
+              dueDate: values.due,
             }
           : { kind: "complete", id: argument };
       result = await direct(send, {

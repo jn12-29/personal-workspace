@@ -1,3 +1,4 @@
+import { planDays } from "../../shared/plan.ts";
 import {
   useMemo,
   useRef,
@@ -174,9 +175,9 @@ export function Timeline({
       inFocus(item.id) &&
       active(item) &&
       !item.plannedDate &&
-      (visibleIds || ["now", "next"].includes(item.attention)),
+      (visibleIds || item.attention === "pinned"),
   );
-  const nearEnd = addDays(today, 7);
+  const nearEnd = addDays(today, planDays);
   const period = (day: string) =>
     day < today
       ? "past"

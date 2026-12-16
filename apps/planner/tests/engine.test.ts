@@ -23,7 +23,7 @@ test("A01 A02 A03 A04 — empty database, Unicode capture, defaults and validati
   assert.deepEqual(items(db), []);
   const notes = "连续记录\nKeep literal <b>Unicode</b> text.";
   const id = create("  中文输入  ", { notes });
-  const current = create("Current", { attention: "now" });
+  const current = create("Current", { attention: "pinned" });
   const child = create("子事项", { parentId: current, attention: "none" });
   assert.deepEqual(
     items(db)
@@ -58,10 +58,10 @@ test("A01 A02 A03 A04 — empty database, Unicode capture, defaults and validati
 
 test("A05 A06 A09 A10 A15 — hierarchy, lifecycle, blocking and atomic batch operations", () => {
   const { db, send, create } = scenario();
-  const parentId = create("Project", { attention: "now" });
+  const parentId = create("Project", { attention: "pinned" });
   const child = create("待归属");
   send({ kind: "move", id: child, parentId });
-  const second = create("Child", { parentId, attention: "next" });
+  const second = create("Child", { parentId, attention: "pinned" });
   assert.equal(getItem(db, child)!.attention, "none");
   assert.throws(
     () => send({ kind: "complete", id: parentId }),
@@ -80,7 +80,7 @@ test("A05 A06 A09 A10 A15 — hierarchy, lifecycle, blocking and atomic batch op
   send({ kind: "resume", id: second });
   assert.deepEqual(
     [getItem(db, second)!.attention, getItem(db, second)!.attentionRank],
-    ["next", rank],
+    ["pinned", rank],
   );
   assert.throws(
     () => send({ kind: "cancel", id: parentId }),
@@ -110,7 +110,7 @@ test("A05 A06 A09 A10 A15 — hierarchy, lifecycle, blocking and atomic batch op
   send({ kind: "redo", targetId: undone.undoId! });
   assert.equal(getItem(db, parentId)!.lifecycle, "done");
   send({ kind: "restore", id: parentId });
-  assert.equal(getItem(db, parentId)!.attention, "now");
+  assert.equal(getItem(db, parentId)!.attention, "pinned");
   assert.equal(getItem(db, second)!.followupDate, "2026-12-01");
   db.close();
 });
@@ -128,13 +128,13 @@ test("A07 A08 — independent ordering, cycle rejection and 32 levels", () => {
     code("CYCLE"),
   );
   assert.equal(head(db).revision, before);
-  const leaf = create("Leaf", { parentId: parent, attention: "now" });
-  const next = create("Next", { attention: "next" });
+  const leaf = create("Leaf", { parentId: parent, attention: "pinned" });
+  const next = create("Inbox", { attention: "inbox" });
   const original = getItem(db, leaf)!;
   send({
     kind: "move",
     id: leaf,
-    attention: "next",
+    attention: "inbox",
     order: "attention",
     beforeId: next,
   });
@@ -161,7 +161,7 @@ test("A07 A08 — independent ordering, cycle rejection and 32 levels", () => {
 
 test("A08 — tree sort persists within sibling groups and supports undo and manual ordering", () => {
   const { db, send, create } = scenario();
-  const parent = create("项目 10", { attention: "now" });
+  const parent = create("项目 10", { attention: "pinned" });
   const other = create("项目 2");
   const add = (title: string, day: number) => {
     const id = randomUUID();
@@ -360,7 +360,7 @@ test("A17 A18 A19 D04 — stale baselines, exact replay, conflict and workspace 
 
 test("A09 A24 — preflight rolls back until confirmed and review is read-only", () => {
   const { db, send, create } = scenario();
-  const one = create("old", { attention: "now" });
+  const one = create("old", { attention: "pinned" });
   send(
     {
       kind: "update",
@@ -374,13 +374,13 @@ test("A09 A24 — preflight rolls back until confirmed and review is read-only",
   const request = {
     kind: "bulk",
     ids: [one, absent],
-    action: { kind: "move", attention: "next" },
+    action: { kind: "move", attention: "none" },
   } as const;
   assert.throws(
     () => send({ ...request, ids: [...request.ids] }),
     code("BATCH_INVALID"),
   );
-  assert.equal(getItem(db, one)!.attention, "now");
+  assert.equal(getItem(db, one)!.attention, "pinned");
   const checkpoint = head(db);
   assert.equal(review(db, 7).stale[0].item.id, one);
   assert.deepEqual(head(db), checkpoint);
@@ -455,7 +455,7 @@ test("A18 — two clients completing the same repeating item create one successo
 test("Review streams stale and pending items beyond the first batch", () => {
   const { db, create, send } = scenario();
   for (const title of ["first", "second", "third"]) {
-    const id = create(title, { attention: "now" });
+    const id = create(title, { attention: "pinned" });
     send(
       { kind: "update", id, fields: { notes: title }, base: { notes: "" } },
       { now: new Date(Date.now() - 9 * 86_400_000) },

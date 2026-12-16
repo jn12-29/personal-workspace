@@ -1,3 +1,4 @@
+import { planDays, planEntries } from "../shared/plan.ts";
 import { ThemeSelector } from "../../../packages/ui/theme.tsx";
 import { Timezone } from "./components/timezone.tsx";
 import type { JournalScope } from "../shared/records.ts";
@@ -22,7 +23,6 @@ import {
   active,
   labels,
   type AgentActivity,
-  type Attention,
   type BackupStatus,
   type ChildCount,
   type DateField,
@@ -46,12 +46,7 @@ import {
   Segmented,
 } from "./components/primitives.tsx";
 import { Rows, type RowContext } from "./components/row.tsx";
-import {
-  attentionRows,
-  eventsFor,
-  reminders,
-  type DateEvent,
-} from "./selectors.ts";
+import { attentionRows, eventsFor, type DateEvent } from "./selectors.ts";
 import { ContinueReading, useStream } from "./stream.tsx";
 import { useResource } from "./resource.ts";
 import {
@@ -71,7 +66,6 @@ export interface RowOptions {
   context?: RowContext;
   eventFields?: DateField[];
   dropDate?: string;
-  orderable?: boolean;
   depth?: number;
   expanded?: boolean;
   expand?: () => void;
@@ -108,8 +102,6 @@ export function Plan({
   today,
   row,
   inbox,
-  later,
-  setLater,
   inboxOnly,
   journalScope,
   setJournalScope,
@@ -122,8 +114,6 @@ export function Plan({
   today: string;
   row: RenderRow;
   inbox: () => void;
-  later: boolean;
-  setLater: (show: boolean) => void;
   inboxOnly?: boolean;
   journalScope: JournalScope;
   setJournalScope: (scope: JournalScope) => void;
@@ -132,17 +122,17 @@ export function Plan({
   openRecord: (id: string) => void;
   openItem: (id: string) => void;
 }) {
-  const [added, setAdded] = useState<Attention | null>(null);
+  const [adding, setAdding] = useState(false);
   const showRecords = useWorkspace().settings.showRecords !== false;
-  const [folded, setFolded] = useState<(Attention | "records" | "reminders")[]>(
-    () => {
-      try {
-        return JSON.parse(localStorage.getItem("xu-plan-folded") ?? "[]");
-      } catch {
-        return [];
-      }
-    },
-  );
+  const [folded, setFolded] = useState<
+    ("plan" | "inbox" | "records" | "reminders")[]
+  >(() => {
+    try {
+      return JSON.parse(localStorage.getItem("xu-plan-folded") ?? "[]");
+    } catch {
+      return [];
+    }
+  });
   useEffect(() => {
     try {
       localStorage.setItem("xu-plan-folded", JSON.stringify(folded));
@@ -150,75 +140,18 @@ export function Plan({
       // Continue using the preference in memory.
     }
   }, [folded]);
-  function toggleFolded(section: Attention | "records" | "reminders") {
+  function toggleFolded(section: "plan" | "inbox" | "records" | "reminders") {
     setFolded((previous) =>
       previous.includes(section)
         ? previous.filter((key) => key !== section)
         : [...previous, section],
     );
   }
-  const allGroups = useMemo(
-    () => ({
-      inbox: attentionRows(items, "inbox"),
-      now: attentionRows(items, "now"),
-      next: attentionRows(items, "next"),
-      later: attentionRows(items, "later"),
-      none: [],
-    }),
-    [items],
-  );
-  const incoming = allGroups.inbox;
-  const attention = useMemo(
-    () =>
-      [...items.values()]
-        .map((item) => ({ item, flags: reminders(item, today) }))
-        .filter(
-          ({ item, flags }) =>
-            flags.length &&
-            !(
-              item.lifecycle === "open" &&
-              ["now", "next"].includes(item.attention)
-            ),
-        )
-        .sort(
-          (a, b) =>
-            a.flags[0] - b.flags[0] ||
-            (a.item.dueDate ?? "").localeCompare(b.item.dueDate ?? ""),
-        )
-        .map(({ item }) => item),
+  const incoming = useMemo(() => attentionRows(items, "inbox"), [items]);
+  const plan = useMemo(
+    () => planEntries(items.values(), today).map(({ item }) => item),
     [items, today],
   );
-  const laterWithoutReminders = useMemo(() => {
-    const flagged = new Set(attention.map((item) => item.id));
-    return allGroups.later.filter((item) => !flagged.has(item.id));
-  }, [allGroups.later, attention]);
-  function group(name: Attention, empty: string) {
-    const itemsInGroup = allGroups[name];
-    const visible = name === "later" ? laterWithoutReminders : itemsInGroup;
-    const open = name === "later" ? later : !folded.includes(name);
-    const toggle = () =>
-      name === "later" ? setLater(!later) : toggleFolded(name);
-    return (
-      <Section
-        title={name === "inbox" ? "待整理事项" : labels.attention[name]}
-        count={visible.length}
-        open={open}
-        toggle={toggle}
-        highlighted={name === "now"}
-        add={() => {
-          if (!open) toggle();
-          setAdded(name);
-        }}
-        dropAttention={name}
-      >
-        <List items={visible} row={row} empty={empty} />
-        {added === name && (
-          <Capture attention={name} onAdded={() => setAdded(null)} />
-        )}
-      </Section>
-    );
-  }
-
   if (inboxOnly)
     return (
       <Journal
@@ -230,35 +163,67 @@ export function Plan({
         inboxCount={recordCount}
         inboxOpen={!folded.includes("records")}
         toggleInbox={() => toggleFolded("records")}
-        inboxItems={group("inbox", "暂无待整理事项。")}
+        inboxItems={
+          <Section
+            title="待整理事项"
+            count={incoming.length}
+            open={!folded.includes("inbox")}
+            toggle={() => toggleFolded("inbox")}
+            add={() => {
+              if (folded.includes("inbox")) toggleFolded("inbox");
+              setAdding(true);
+            }}
+            dropAttention="inbox"
+          >
+            <List items={incoming} row={row} empty="暂无待整理事项。" />
+            {adding && <Capture onAdded={() => setAdding(false)} />}
+          </Section>
+        }
       />
     );
   return (
     <>
       <Capture global />
       {incoming.length > 0 && (
-        <button
-          type="button"
-          className="inbox-entry"
-          data-drop-attention="inbox"
-          onClick={inbox}
-        >
+        <button type="button" className="inbox-entry" onClick={inbox}>
           <NotebookPen />
           <span>{labels.inbox}</span>
           <strong>{incoming.length} 项</strong>待整理事项
           <ChevronRight />
         </button>
       )}
-      {group("now", "还没有当前事项，点右侧的加号添加。")}
-      {!!attention.length && (
-        <Section title="需要留意" count={attention.length}>
-          <List
-            items={attention}
-            row={(item) => row(item, { orderable: false })}
-            empty=""
+      <Section
+        title="规划事项"
+        count={plan.length}
+        open={!folded.includes("plan")}
+        toggle={() => toggleFolded("plan")}
+        actions={
+          <button
+            type="button"
+            className="button quiet"
+            onClick={() => {
+              if (folded.includes("plan")) toggleFolded("plan");
+              setAdding(true);
+            }}
+          >
+            <Plus />
+            添加到今天
+          </button>
+        }
+      >
+        {adding && (
+          <Capture
+            attention="none"
+            plannedDate={today}
+            onAdded={() => setAdding(false)}
           />
-        </Section>
-      )}
+        )}
+        <List
+          items={plan}
+          row={(item) => row(item, { context: "plan" })}
+          empty={`暂无规划事项。可在「全部事项」置顶，或安排未来 ${planDays} 天内的计划和截止日。`}
+        />
+      </Section>
       {showRecords && (
         <Records
           scope="home"
@@ -272,8 +237,6 @@ export function Plan({
           empty={false}
         />
       )}
-      {group("next", "接下来准备做什么？")}
-      {group("later", "以后再考虑的事项会出现在这里。")}
     </>
   );
 }
@@ -1188,7 +1151,7 @@ export function Review({
               {stale.length ? (
                 stale.map(({ item, path }) => row(item, { path }))
               ) : (
-                <Empty>当前与接下来没有需要回顾的旧事项。</Empty>
+                <Empty>规划中没有需要回顾的旧事项。</Empty>
               )}
             </Rows>
           </Section>

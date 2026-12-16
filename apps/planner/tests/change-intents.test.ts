@@ -111,7 +111,7 @@ test("Short intents identify ambiguous targets and reject stale or missing conte
   create("复核", { parentId: create("乙") });
   const context = head(db);
   const intent = {
-    actions: [{ kind: "move", item: "复核", attention: "next" }],
+    actions: [{ kind: "move", item: "复核", attention: "pinned" }],
   };
   const submit = { id: randomUUID(), name: "open.json", intent };
   assert.throws(

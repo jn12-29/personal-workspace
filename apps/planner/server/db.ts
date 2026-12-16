@@ -14,6 +14,8 @@ import type {
   WorkspaceSettings,
 } from "../shared/model.ts";
 
+import { migratePlanJson } from "../shared/migrate-plan.ts";
+
 const migrations = [
   new URL("./migrations/001-initial.sql", import.meta.url),
   new URL("./migrations/002-records.sql", import.meta.url),
@@ -23,6 +25,7 @@ const migrations = [
   new URL("./migrations/006-change-overlay.sql", import.meta.url),
   new URL("./migrations/007-record-archive.sql", import.meta.url),
   new URL("./migrations/008-project-links.sql", import.meta.url),
+  new URL("./migrations/009-plan.sql", import.meta.url),
 ];
 export const schemaVersion = migrations.length;
 export const timeout = 5_000;
@@ -54,6 +57,7 @@ export function migrate(db: DatabaseSync): void {
     throw new Error("This database requires a newer Personal Planner version.");
 
   transaction(db, () => {
+    db.function("migrate_plan", (text) => migratePlanJson(String(text)));
     for (let next = version + 1; next <= schemaVersion; next++) {
       db.exec(readFileSync(migrations[next - 1], "utf8"));
       db.exec("PRAGMA user_version = " + next);

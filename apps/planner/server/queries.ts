@@ -1,3 +1,4 @@
+import { planEntries } from "../shared/plan.ts";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { addDays, localDay, todayIn } from "../shared/dates.ts";
 import {
@@ -37,6 +38,13 @@ export function branchIds(db: DatabaseSync, id: string) {
   );
 }
 
+// The calendar and day rollover need future dates even outside the plan window.
+export const planCandidatesSql = `${activeSql} AND (
+  attention = 'pinned' OR (attention = 'inbox' AND lifecycle = 'open')
+  OR planned_date IS NOT NULL OR due_date IS NOT NULL
+  OR (lifecycle = 'waiting' AND followup_date IS NOT NULL)
+)`;
+
 export function bootstrap(
   db: DatabaseSync,
   mode: Bootstrap["mode"],
@@ -51,12 +59,7 @@ export function bootstrap(
             `
       WITH RECURSIVE visible(id, parent_id) AS (
         SELECT id, parent_id FROM items
-        WHERE ${activeSql} AND (
-          (lifecycle = 'open' AND attention != 'none')
-          OR planned_date IS NOT NULL
-          OR due_date IS NOT NULL
-          OR (lifecycle = 'waiting' AND followup_date IS NOT NULL)
-        )
+        WHERE ${planCandidatesSql}
         UNION
         SELECT parent.id, parent.parent_id FROM visible
         CROSS JOIN items parent ON parent.id = visible.parent_id
@@ -412,7 +415,7 @@ export function review(
   const staleBefore = addDays(today, -7);
   const path = paths(db);
   const rows: ResultRow[] = [];
-  const stale: ResultRow[] = [];
+  const candidates: Item[] = [];
   const pending: ResultRow[] = [];
   const allowed = filter.itemId ? branchIds(db, filter.itemId) : null;
   let inbox = 0;
@@ -422,21 +425,21 @@ export function review(
   )) {
     if (allowed && !allowed.has(item.id)) continue;
     if (active(item)) {
+      candidates.push(item);
       if (item.attention !== "inbox")
         pending.push({ item, path: path(item.parentId) });
       if (item.attention === "inbox" && item.lifecycle === "open") inbox++;
-      if (
-        (item.attention === "now" || item.attention === "next") &&
-        localDay(new Date(item.updatedAt), timezone) < staleBefore
-      ) {
-        stale.push({ item, path: path(item.parentId) });
-      }
     } else {
       const date = localDay(new Date(item.endedAt!), timezone);
       if (date >= start && date <= end)
         rows.push({ item, path: path(item.parentId) });
     }
   }
+  const stale = planEntries(candidates, today)
+    .filter(
+      ({ item }) => localDay(new Date(item.updatedAt), timezone) < staleBefore,
+    )
+    .map(({ item }) => ({ item, path: path(item.parentId) }));
   const offset = filter.offset ?? 0;
   const limit = filter.limit ?? 50;
   const records = recordPage(db, {

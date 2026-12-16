@@ -1,10 +1,11 @@
-import { recordHeading } from "../shared/model.ts";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual as equal } from "node:util";
 import { agentActionSchema } from "../shared/commands.ts";
 import {
   dateFields,
+  recordHeading,
+  initialAttention,
   labels,
   type Item,
   type CommandResult,
@@ -455,7 +456,7 @@ function originalValue(action: AgentAction, key: ChangeEdit["key"]): EditValue {
     return action.remindOnHome ?? false;
   if (action.kind === "repeat") return plain(props(action.rule)[key]);
   if (action.kind === "create" && key === "attention")
-    return action.attention ?? (action.parentId ? "none" : "inbox");
+    return initialAttention(action);
   return plain(props(action)[key]);
 }
 

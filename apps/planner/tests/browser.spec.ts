@@ -221,7 +221,7 @@ test.describe("Personal Agent", () => {
         kind: "agentBatch",
         summary: "整理周末安排",
         actions: [
-          { kind: "move", id: item.id, attention: "next" },
+          { kind: "move", id: item.id, attention: "pinned" },
           {
             kind: "update",
             id: item.id,
@@ -397,8 +397,8 @@ test("A07 A09 A10 A12 A15 A16 A24 — organize, wait, date, trash and review", a
   host,
 }) => {
   await ready(page, host.origin);
-  await activateControl(page.getByRole("button", { name: "添加到当前" }));
-  await capture(page, "Project Parent", "添加到当前");
+  await activateControl(page.getByRole("button", { name: "添加到今天" }));
+  await capture(page, "Project Parent", "添加到今天");
   await detail(page, "Project Parent");
   await activateControl(
     page.getByRole("button", { name: "添加子事项", exact: true }),
@@ -512,7 +512,7 @@ test("A10 — editing a waiting item keeps it waiting until explicit completion"
     openDatabase(join(host.dataDir, "workspace.sqlite")),
   );
   fixture.send({ kind: "settings", timezone: "Asia/Shanghai" });
-  const id = fixture.create("等待对方回复", { attention: "now" });
+  const id = fixture.create("等待对方回复", { attention: "pinned" });
   fixture.send({ kind: "wait", id });
   fixture.db.close();
   const item = () =>
@@ -542,9 +542,11 @@ test("A10 — editing a waiting item keeps it waiting until explicit completion"
     endedAt: null,
   });
   await expect(waitingRow.locator(".pending-label")).toHaveCount(0);
-  await inspector.getByLabel("安排").selectOption("next");
+  await activateControl(
+    inspector.getByRole("button", { name: "取消置顶", exact: true }),
+  );
   await expect.poll(item).toMatchObject({
-    attention: "next",
+    attention: "none",
     lifecycle: "waiting",
     endedAt: null,
   });
@@ -659,11 +661,11 @@ test("A21 A22 S04 — responsive rendering, reduced motion, scan and escaped tex
   host,
 }, testInfo) => {
   await ready(page, host.origin);
-  await activateControl(page.getByRole("button", { name: "添加到当前" }));
+  await activateControl(page.getByRole("button", { name: "添加到今天" }));
   await capture(
     page,
     "很长的中英文标题 " + "wideword".repeat(25) + " <b>literal</b>",
-    "添加到当前",
+    "添加到今天",
   );
   await expect(page.locator("[data-row]")).toHaveCount(1);
   expect(await page.locator("[data-row] b").count()).toBe(0);
@@ -725,13 +727,48 @@ async function initializeItems(
   return ids;
 }
 
-test("A07 A09 — cross-group drag and explicit selection, ordering and membership", async ({
+test("A11 — the plan rolls forward at workspace midnight without a data change", async ({
+  page,
+  host,
+}) => {
+  const fixture = scenario(
+    openDatabase(join(host.dataDir, "workspace.sqlite")),
+  );
+  fixture.send({ kind: "settings", timezone: "Asia/Shanghai" });
+  fixture.create("进入一周范围", {
+    attention: "none",
+    plannedDate: "2027-01-08",
+  });
+  fixture.create("跨年截止", { attention: "none", dueDate: "2027-01-01" });
+  fixture.create("等待安排", { attention: "none" });
+  fixture.db.close();
+  await page.clock.install({ time: new Date("2026-12-31T15:59:30Z") });
+  await ready(page, host.origin);
+  await expect(page.locator(".row-title")).toHaveText(["跨年截止"]);
+  await page.clock.fastForward(45000);
+  await expect(page.locator(".row-title")).toHaveText([
+    "跨年截止",
+    "进入一周范围",
+  ]);
+  await expect(page.getByText("今天截止")).toBeVisible();
+  await activateControl(
+    page.getByRole("button", { name: "置顶 进入一周范围" }),
+  );
+  await expect(page.locator(".row-title")).toHaveText([
+    "进入一周范围",
+    "跨年截止",
+  ]);
+  await activateControl(nav(page, "全部事项"));
+  await expect(row(page, "等待安排")).toBeVisible();
+});
+
+test("A07 A09 — pinning and explicit selection in the inbox", async ({
   page,
   host,
 }, testInfo) => {
   const [first] = await initializeItems(page, host.origin, [
-    ["Review proposal", "now"],
-    ["Call the repair shop", "next"],
+    ["Review proposal", "pinned"],
+    ["Call the repair shop", "pinned"],
     ["First capture", "inbox"],
     ["Second capture", "inbox"],
   ]);
@@ -739,20 +776,18 @@ test("A07 A09 — cross-group drag and explicit selection, ordering and membersh
   const touch = testInfo.project.use.hasTouch ?? false;
   const activate = (control: Locator) =>
     touch ? control.tap() : control.click();
-  await dragPointer(
-    page,
-    row(page, "Review proposal").locator(".drag-handle"),
-    row(page, "Call the repair shop"),
-    touch,
-    8,
+  await expect(page.locator(".drag-handle")).toHaveCount(0);
+  await activate(
+    page.getByRole("button", { name: "取消置顶 Review proposal" }),
   );
+  await expect(row(page, "Review proposal")).toHaveCount(0);
   await expect
     .poll(async () =>
       (await page.request.get(host.origin + "/api/items/" + first))
         .json()
         .then((v) => v.item.attention),
     )
-    .toBe("next");
+    .toBe("none");
   await activate(nav(page, "随想记"));
   await activate(journalPending(page));
   await activate(row(page, "First capture").locator("summary").first());
@@ -771,19 +806,15 @@ test("A07 A09 — cross-group drag and explicit selection, ordering and membersh
   );
   await activate(second);
   await expect(page.getByText("已选 2 项", { exact: true })).toBeVisible();
-  await page.getByLabel("批量安排").selectOption("later");
+  await page.getByLabel("批量安排").selectOption("pinned");
   await expect(page.getByText("暂无待整理事项。")).toBeVisible();
-  const later = await (
-    await page.request.get(host.origin + "/api/bootstrap")
-  ).json();
-  expect(
-    later.items.filter(
-      (item: { attention: string }) => item.attention === "later",
-    ),
-  ).toHaveLength(2);
-  expect(
-    later.items.every((item: { parentId: string | null }) => !item.parentId),
-  ).toBeTruthy();
+  await activate(nav(page, "规划"));
+  await expect(page.locator(".row-title")).toHaveCount(3);
+  await expect(
+    row(page, "First capture").getByRole("button", {
+      name: "取消置顶 First capture",
+    }),
+  ).toBeVisible();
 });
 
 test("A11 A13 D01 — set recurrence from details, complete, verify successor, back up", async ({
@@ -868,13 +899,32 @@ test("visual evidence — isolated workspace rendered in light, dark and details
   page,
   host,
 }, testInfo) => {
-  await initializeItems(page, host.origin, [
-    ["校对发布清单", "now"],
-    ["给新书整理阅读顺序", "now"],
-    ["准备本周分享材料", "next"],
-    ["记录工作区布置想法", "inbox"],
-    ["为植物添置支架", "later"],
-  ]);
+  const fixture = scenario(
+    openDatabase(join(host.dataDir, "workspace.sqlite")),
+  );
+  fixture.send({ kind: "settings", timezone: "Asia/Shanghai" });
+  const today = todayIn("Asia/Shanghai");
+  fixture.create("校对发布清单", { attention: "pinned" });
+  fixture.create("给新书整理阅读顺序", {
+    attention: "none",
+    plannedDate: today,
+  });
+  fixture.create("准备本周分享材料", {
+    attention: "none",
+    dueDate: addDays(today, 1),
+  });
+  fixture.create("记录工作区布置想法");
+  fixture.create("为植物添置支架", {
+    attention: "none",
+    plannedDate: addDays(today, 4),
+  });
+  fixture.send({
+    kind: "recordCreate",
+    id: randomUUID(),
+    body: "读书会可以从每人分享一个问题开始。",
+    remindOnHome: true,
+  });
+  fixture.db.close();
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   await ready(page, host.origin);
   await expect(page).toHaveTitle("Personal Planner");
@@ -1251,9 +1301,9 @@ test("A08 — sort all items, manually reorder, and reload", async ({
   host,
 }, testInfo) => {
   await initializeItems(page, host.origin, [
-    ["项目 10", "now"],
+    ["项目 10", "pinned"],
     ["项目 2", "none"],
-    ["项目 30", "next"],
+    ["项目 30", "pinned"],
   ]);
   await page.goto(host.origin + "/?view=tree");
   const titles = page.locator(".page [data-row] .row-title");
@@ -1289,13 +1339,13 @@ test("A08 — sort all items, manually reorder, and reload", async ({
   await expect(titles).toHaveText(["项目 10", "项目 2", "项目 30"]);
 });
 
-test("A07 A12 — drag across planning groups and onto dates", async ({
+test("A07 A12 — one plan row per item and drag onto dates", async ({
   page,
   host,
 }, testInfo) => {
-  const [id, anchor] = await initializeItems(page, host.origin, [
-    ["准备演示", "now"],
-    ["清点事项", "next"],
+  const [id] = await initializeItems(page, host.origin, [
+    ["准备演示", "pinned"],
+    ["清点事项", "none"],
   ]);
   const story = async () =>
     (await page.request.get(host.origin + "/api/bootstrap")).json();
@@ -1319,22 +1369,19 @@ test("A07 A12 — drag across planning groups and onto dates", async ({
   expect(dateSetup.ok()).toBeTruthy();
   await ready(page, host.origin);
   const touch = testInfo.project.use.hasTouch ?? false;
-  await dragPointer(
-    page,
-    row(page, "准备演示").locator(".drag-handle"),
-    row(page, "清点事项"),
-    touch,
-    6,
+  await expect(page.locator("[data-row]")).toHaveCount(1);
+  await expect(row(page, "准备演示").locator(".date-badge")).toHaveCount(2);
+  await activateControl(
+    page.getByRole("button", { name: "取消置顶 准备演示" }),
   );
+  await expect(
+    page.getByRole("button", { name: "置顶 准备演示" }),
+  ).toBeVisible();
   const load = async (itemId = id) =>
     (await page.request.get(host.origin + "/api/items/" + itemId))
       .json()
       .then(({ item }) => item);
-  await expect.poll(async () => (await load()).attention).toBe("next");
-  expect((await load()).attentionRank).toBeLessThan(
-    (await load(anchor)).attentionRank,
-  );
-
+  await expect.poll(async () => (await load()).attention).toBe("none");
   await page.goto(host.origin + "/?view=schedule");
   const tomorrow = addDays(today, 1);
   const planDay = addDays(today, 2);
@@ -1375,7 +1422,7 @@ test("A07 A08 A12 — tree drop and focus, independent membership, merged calend
 }, testInfo) => {
   const [parent, child] = await initializeItems(page, host.origin, [
     ["Project A", "none"],
-    ["Calendar task", "now"],
+    ["Calendar task", "pinned"],
   ]);
   await ready(page, host.origin);
   const touch = testInfo.project.use.hasTouch ?? false;
@@ -1398,7 +1445,7 @@ test("A07 A08 A12 — tree drop and focus, independent membership, merged calend
       .get(host.origin + "/api/items/" + child)
       .then((response) => response.json());
   await expect.poll(async () => (await load()).item.parentId).toBe(parent);
-  expect((await load()).item.attention).toBe("now");
+  expect((await load()).item.attention).toBe("pinned");
   await activate(
     row(page, "Project A").getByRole("button", { name: /查看子事项/ }),
   );
@@ -1451,6 +1498,54 @@ test("A07 A08 A12 — tree drop and focus, independent membership, merged calend
   );
   await expect.poll(async () => (await load()).item.plannedDate).toBeNull();
   expect((await load()).item.dueDate).toBe(today);
+});
+
+test("A17 — pending items from the previous offline queue survive upgrade", async ({
+  page,
+  host,
+}) => {
+  await page.goto(host.origin + "/api/health");
+  const id = randomUUID();
+  await page.evaluate(
+    (id) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open("xu-planner-local", 1);
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          db.createObjectStore("preferences");
+          db.createObjectStore("outbox", { keyPath: "id" }).put({
+            id: crypto.randomUUID(),
+            head: null,
+            queuedAt: Date.now(),
+            readyAt: 0,
+            payload: {
+              kind: "create",
+              id,
+              title: "离线事项",
+              attention: "now",
+              notes: "next",
+            },
+          });
+        };
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          request.result.close();
+          resolve();
+        };
+      }),
+    id,
+  );
+  await ready(page, host.origin);
+  await expect(
+    page.getByRole("button", { name: "取消置顶 离线事项" }),
+  ).toBeVisible();
+  await expect
+    .poll(async () =>
+      (await page.request.get(host.origin + "/api/bootstrap"))
+        .json()
+        .then((result) => result.items),
+    )
+    .toMatchObject([{ id, attention: "pinned", notes: "next" }]);
 });
 
 test("A17 — storage failure preserves the capture text", async ({
@@ -2012,7 +2107,7 @@ test("T12 T22–T26 — CLI loads a file and web edits, selects, applies and und
         kind: "create",
         id: main,
         title: "既有事项",
-        attention: "now",
+        attention: "pinned",
       },
     },
   });
@@ -2031,7 +2126,7 @@ test("T12 T22–T26 — CLI loads a file and web edits, selects, applies and und
             kind: "create",
             id: project,
             title: "资料审阅主线",
-            attention: "now",
+            attention: "pinned",
           },
         },
       })
@@ -2047,7 +2142,7 @@ test("T12 T22–T26 — CLI loads a file and web edits, selects, applies and und
           {
             kind: "create",
             title: "阅读建议",
-            attention: "next",
+            attention: "pinned",
             parent: "资料审阅主线",
           },
           {
@@ -2277,7 +2372,7 @@ test("T19 T20 — timeline dates, field-specific editing and undated items", asy
     title: `同日测试 ${index}`,
   }));
   const further = { id: randomUUID(), title: "跨年安排" };
-  const pending = { id: randomUUID(), title: "不设日期的当前事项" };
+  const pending = { id: randomUUID(), title: "不设日期的置顶事项" };
   const futureDay = addDays(today, 40);
   const updated = await page.request.post(host.origin + "/api/agent/apply", {
     headers: { Origin: host.origin },
@@ -2307,14 +2402,14 @@ test("T19 T20 — timeline dates, field-specific editing and undated items", asy
               base: { plannedDate: null },
             },
           ]),
-          { kind: "create", ...further, attention: "next" },
+          { kind: "create", ...further, attention: "pinned" },
           {
             kind: "update",
             id: further.id,
             fields: { dueDate: futureDay },
             base: { dueDate: null },
           },
-          { kind: "create", ...pending, attention: "now" },
+          { kind: "create", ...pending, attention: "pinned" },
         ],
       },
     },
@@ -2391,8 +2486,8 @@ test("T19 — compact timeline removes only empty date columns", async ({
   const database = join(host.dataDir, "workspace.sqlite");
   const initial = scenario(openDatabase(database));
   initial.send({ kind: "settings", timezone: "Asia/Shanghai" });
-  const project = initial.create("Z 研究计划", { attention: "now" });
-  const other = initial.create("A 协作项目", { attention: "next" });
+  const project = initial.create("Z 研究计划", { attention: "pinned" });
+  const other = initial.create("A 协作项目", { attention: "pinned" });
   initial.create("已过安排", { parentId: other, plannedDate: first });
   initial.create("协作截止", { parentId: other, dueDate: today });
   initial.create("今天的安排", { parentId: project, plannedDate: today });
@@ -2643,7 +2738,7 @@ for (const [latency, interrupted] of [
                 kind: "create",
                 title: "记录会议进展",
                 parent: { id: newRoot },
-                attention: "next",
+                attention: "pinned",
               },
             ],
           },
@@ -3096,13 +3191,11 @@ test("Record visibility persists globally while branch folding stays local", asy
   await expect(childList).toContainText("方法讨论");
   await activateControl(settings);
   await records.uncheck();
-  await page
-    .locator(".record-visibility")
-    .screenshot({
-      path: info.outputPath("switches.png"),
-      animations: "disabled",
-      scale: "css",
-    });
+  await page.locator(".record-visibility").screenshot({
+    path: info.outputPath("switches.png"),
+    animations: "disabled",
+    scale: "css",
+  });
   await nav(page, "全部事项").click();
   await expect(childList).toHaveCount(0);
   const toggle = page.getByRole("button", { name: "精读项目 的关联记录 1 条" });

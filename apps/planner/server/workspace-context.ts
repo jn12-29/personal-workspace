@@ -1,9 +1,10 @@
+import { planEntries } from "../shared/plan.ts";
 import { readSnapshot } from "./db.ts";
 import { pendingContent } from "./change-proposals.ts";
 import { recordHeading } from "../shared/model.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { addDays, localDay } from "../shared/dates.ts";
-import { byAttention, itemPath, labels, type Item } from "../shared/model.ts";
+import { itemPath, labels, type Item } from "../shared/model.ts";
 import type { PlannerRecord } from "../shared/records.ts";
 import { activeSql, getItem, head, settings, unpack } from "./db.ts";
 import { PlannerError } from "./errors.ts";
@@ -175,7 +176,7 @@ function renderOverview(
         itemLine(root, itemTrail(db, root.parentId)) +
         " 及其全部层级子事项。"
       : "范围 整个工作区。",
-    "注意力表示做事顺序，生命周期表示事项状态。计划日用于安排，截止日表示期限。",
+    "置顶事项优先显示。计划日用于安排，截止日表示期限。",
     "",
   ];
   const section = (
@@ -221,23 +222,25 @@ function renderOverview(
       (item.notes ? " · " + inline(clip(item.notes, 110)) : "")
     );
   };
-  for (const [group, title, budget] of [
-    ["now", "当前 · 正在推进", 2350],
-    ["next", "接下来", 1950],
-  ] as const) {
-    const ordered = active
-      .filter((item) => item.attention === group && item.lifecycle === "open")
-      .sort(byAttention);
-    section(
-      title,
-      ordered
-        .slice(0, limit)
-        .map((i) => [itemSummary(i), dateInfo(i)].filter(Boolean).join(" · ")),
-      ordered.length,
-      scope,
-      budget,
-    );
-  }
+  const plan = planEntries(active, today);
+  section(
+    "规划",
+    plan
+      .slice(0, limit)
+      .map(({ item }) =>
+        [
+          item.attention === "pinned" ? "置顶" : "",
+          itemSummary(item),
+          item.lifecycle === "waiting" ? "等待" : "",
+          dateInfo(item),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      ),
+    plan.length,
+    itemId ? scope : "planner workspace plan --offset 0",
+    4300,
+  );
   const waiting = active
     .filter((item) => item.lifecycle === "waiting")
     .sort(
@@ -252,8 +255,8 @@ function renderOverview(
       .map(
         (i) =>
           itemSummary(i) +
-          " · 等待 · 注意力 " +
-          labels.attention[i.attention] +
+          " · 等待" +
+          (i.attention === "pinned" ? " · 置顶" : "") +
           (dateInfo(i) ? " · " + dateInfo(i) : ""),
       ),
     waiting.length,
@@ -265,7 +268,8 @@ function renderOverview(
   const dates = active
     .flatMap((item) =>
       [
-        item.plannedDate && { item, day: item.plannedDate, field: "计划" },
+        item.lifecycle === "open" &&
+          item.plannedDate && { item, day: item.plannedDate, field: "计划" },
         item.dueDate && { item, day: item.dueDate, field: "截止" },
         item.lifecycle === "waiting" &&
           item.followupDate && { item, day: item.followupDate, field: "跟进" },
@@ -335,8 +339,9 @@ function renderOverview(
       .map(
         (i) =>
           itemSummary(i) +
-          " · " +
-          labels.attention[i.attention] +
+          (i.attention === "none"
+            ? ""
+            : " · " + labels.attention[i.attention]) +
           " · " +
           labels.lifecycle[i.lifecycle] +
           ` · ${counts.get(i.id) ?? 0} 个直接活跃子事项`,
