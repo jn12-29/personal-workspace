@@ -53,6 +53,7 @@ import {
   Records,
   ReadingBody,
   recordDatePreferencesKey,
+  treeFoldKeys,
   useTreeRecords,
 } from "./components/records.tsx";
 import { Journal } from "./components/journal.tsx";
@@ -434,6 +435,7 @@ export function Tree({
           )
         }
       >
+        {records.controls}
         <Rows>
           {roots.length ? (
             roots.map((item) => node(item, 0))
@@ -1366,6 +1368,8 @@ export function SettingsView({
               localStorage.removeItem("xu-view-preferences");
               localStorage.removeItem("xu-plan-folded");
               localStorage.removeItem(recordDatePreferencesKey);
+              for (const key of Object.values(treeFoldKeys))
+                localStorage.removeItem(key);
               setClear(false);
               workspace.feedback("已清除本机数据");
             }

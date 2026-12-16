@@ -2336,6 +2336,31 @@ kbd {
   margin-top: 10px;
 }
 
+.tree-record-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.tree-record-controls .button {
+  gap: 5px;
+  padding-inline: 8px;
+  white-space: nowrap;
+}
+.tree-record-controls svg {
+  width: 16px;
+  height: 16px;
+}
+.tree-record-controls [aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 600;
+}
+@media (pointer: coarse) {
+  .tree-record-controls .button {
+    min-height: 44px;
+  }
+}
 .tree-record-toggle {
   display: inline-flex;
   align-items: center;

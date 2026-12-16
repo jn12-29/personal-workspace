@@ -193,7 +193,12 @@ test("Planner sidebar opens a linked record without losing its branch", async ({
       name: "研究计划 的关联记录 1 条",
     });
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await toggle.click();
+    await side.getByRole("button", { name: "显示封存" }).click();
+    await side.getByRole("button", { name: "折叠记录" }).click();
+    await expect(side.getByText("阅读论文", { exact: true })).toBeVisible();
+    await expect(
+      side.getByRole("button", { name: /文献讨论要点/ }),
+    ).toHaveCount(0);
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     if (info.project.name === "mobile") await toggle.tap();
     else await toggle.press("Enter");
@@ -205,6 +210,12 @@ test("Planner sidebar opens a linked record without losing its branch", async ({
       page.getByRole("complementary", { name: "记录详情" }),
     ).toContainText("文献讨论要点");
     await expect(page).toHaveURL(new RegExp("focus=" + s.pid));
+    await page.getByRole("button", { name: "关闭记录" }).click();
+    const tree = page.getByRole("region", { name: "当前分支" });
+    await expect(
+      tree.getByRole("button", { name: "显示封存" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(tree.getByRole("button", { name: "折叠记录" })).toBeVisible();
   } finally {
     await page.context().close();
     await s.stop();

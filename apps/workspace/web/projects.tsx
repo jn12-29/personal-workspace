@@ -151,6 +151,7 @@ export function ProjectTree({
   }
   return (
     <div className="projects">
+      {!linkedOnly && records.controls}
       {tree(null, 0)}
       {!groups.get(null)?.length && (
         <button className="node" onClick={() => open(plan({ view: "tree" }))}>

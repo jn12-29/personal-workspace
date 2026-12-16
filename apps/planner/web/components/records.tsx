@@ -1,4 +1,5 @@
 import { MoveActions } from "../../../../packages/ui/move-actions.tsx";
+import { ArchiveToggle } from "./record-visibility.tsx";
 import { useNearby } from "../nearby.ts";
 import {
   useSort,
@@ -6,6 +7,8 @@ import {
   type Placement,
 } from "../../../../packages/ui/sort.ts";
 import {
+  ChevronsDownUp,
+  ChevronsUpDown,
   GripVertical,
   ChevronDown,
   ChevronRight,
@@ -193,6 +196,11 @@ function relationLabel(record: RecordPreview, itemId: string) {
   return link.role === "source" ? "来源记录" : "关联记录";
 }
 
+export const treeFoldKeys = {
+  sidebar: "workspace-sidebar-records-folded",
+  main: "workspace-tree-records-folded",
+};
+
 export function useTreeRecords(
   open: (recordId: string, itemId: string) => void,
   compact = false,
@@ -204,7 +212,47 @@ export function useTreeRecords(
     if (!scope || !counts) return 0;
     return scope === "all" ? counts.active + counts.archived : counts[scope];
   }
-  const [folded, fold] = useState(new Set<string>());
+  const key = compact ? treeFoldKeys.sidebar : treeFoldKeys.main;
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(key) === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [exceptions, setExceptions] = useState(new Set<string>());
+  const folded = (id: string) => collapsed !== exceptions.has(id);
+
+  function toggleAll() {
+    setCollapsed(!collapsed);
+    setExceptions(new Set());
+    try {
+      localStorage.setItem(key, String(!collapsed));
+    } catch {
+      // Keep folding available without browser storage.
+    }
+  }
+
+  const FoldIcon = collapsed ? ChevronsUpDown : ChevronsDownUp;
+  const controls = (
+    <div
+      className="tree-record-controls"
+      role="group"
+      aria-label="事项树记录显示"
+    >
+      <ArchiveToggle />
+      <button
+        type="button"
+        className="button quiet"
+        onClick={toggleAll}
+        disabled={!scope}
+        title={collapsed ? "展开全部记录" : "折叠全部记录"}
+      >
+        <FoldIcon aria-hidden="true" />
+        {collapsed ? "展开记录" : "折叠记录"}
+      </button>
+    </div>
+  );
   const timezone =
     settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   function toggle(item: Item) {
@@ -214,11 +262,11 @@ export function useTreeRecords(
       <button
         type="button"
         className="tree-record-toggle"
-        aria-expanded={!folded.has(item.id)}
-        title={folded.has(item.id) ? "展开记录" : "收起记录"}
+        aria-expanded={!folded(item.id)}
+        title={folded(item.id) ? "展开记录" : "收起记录"}
         aria-label={item.title + " 的关联记录 " + count + " 条"}
         onClick={() =>
-          fold((prev) => {
+          setExceptions((prev) => {
             const next = new Set(prev);
             if (!next.delete(item.id)) next.add(item.id);
             return next;
@@ -231,7 +279,7 @@ export function useTreeRecords(
     );
   }
   function list(item: Item, depth = 0) {
-    if (!scope || folded.has(item.id) || !countFor(item.id)) return null;
+    if (!scope || folded(item.id) || !countFor(item.id)) return null;
     return (
       <div
         className={
@@ -252,7 +300,7 @@ export function useTreeRecords(
       </div>
     );
   }
-  return { toggle, list };
+  return { controls, toggle, list };
 }
 
 export function ReadingBody({ preview }: { preview: RecordPreview }) {

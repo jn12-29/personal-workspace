@@ -3176,20 +3176,38 @@ test("Record visibility persists globally while branch folding stays local", asy
     page.getByRole("button", { name: /精读项目 的关联记录/ }),
   ).toHaveCount(0);
   const settings = page.getByRole("button", { name: "设置", exact: true });
-  await activateControl(settings);
-  const archived = page.getByRole("switch", { name: "显示封存" });
-  const records = page.getByRole("switch", { name: "显示记录" });
-  await expect(archived).not.toBeChecked();
-  await expect(records).toBeChecked();
+  const archived = page.getByRole("button", { name: "显示封存" });
+  const parentList = page.getByRole("group", { name: "精读项目 的关联记录" });
+  const parentToggle = page.getByRole("button", {
+    name: "精读项目 的关联记录 1 条",
+  });
+  await expect(archived).toHaveAttribute("aria-pressed", "false");
   if (isMobile) await archived.tap();
   else await archived.press("Space");
-  await nav(page, "全部事项").click();
-  await expect(
-    page.getByRole("group", { name: "精读项目 的关联记录" }),
-  ).toContainText("保留这条原文");
-  await page.reload();
+  await expect(parentList).toContainText("保留这条原文");
   await expect(childList).toContainText("方法讨论");
+  const collapse = page.getByRole("button", { name: "折叠记录", exact: true });
+  if (isMobile) await collapse.tap();
+  else await collapse.press("Enter");
+  await expect(parentList).toHaveCount(0);
+  await expect(childList).toHaveCount(0);
+  await parentToggle.click();
+  await expect(parentList).toContainText("保留这条原文");
+  await expect(childList).toHaveCount(0);
+  await page.reload();
+  await expect(archived).toHaveAttribute("aria-pressed", "true");
+  await expect(parentToggle).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("button", { name: "展开记录", exact: true }).click();
+  await expect(childList).toContainText("方法讨论");
+  await expect(parentList).toContainText("保留这条原文");
+  await archived.click();
+  await expect(parentToggle).toHaveCount(0);
+  await expect(childList).toContainText("方法讨论");
+  await archived.click();
+  await expect(parentToggle).toBeVisible();
   await activateControl(settings);
+  const records = page.getByRole("switch", { name: "显示记录" });
+  await expect(records).toBeChecked();
   await records.uncheck();
   await page.locator(".record-visibility").screenshot({
     path: info.outputPath("switches.png"),
@@ -3198,21 +3216,19 @@ test("Record visibility persists globally while branch folding stays local", asy
   });
   await nav(page, "全部事项").click();
   await expect(childList).toHaveCount(0);
-  const toggle = page.getByRole("button", { name: "精读项目 的关联记录 1 条" });
-  await expect(toggle).toBeVisible();
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(parentToggle).toBeVisible();
+  await expect(parentToggle).toHaveAttribute("aria-expanded", "true");
   await expect.poll(() => requests.length).toBeGreaterThan(0);
-  if (isMobile) await toggle.tap();
-  else await toggle.press("Enter");
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await toggle.click();
-  const list = page.getByRole("group", { name: "精读项目 的关联记录" });
-  await expect(list).toContainText("保留这条原文");
-  await expect(list).toContainText("已封存");
-  await expect(list).toContainText("来源");
-  await expect(list).not.toContainText("方法讨论");
+  if (isMobile) await parentToggle.tap();
+  else await parentToggle.press("Enter");
+  await expect(parentToggle).toHaveAttribute("aria-expanded", "false");
+  await parentToggle.click();
+  await expect(parentList).toContainText("保留这条原文");
+  await expect(parentList).toContainText("已封存");
+  await expect(parentList).toContainText("来源");
+  await expect(parentList).not.toContainText("方法讨论");
   await page.screenshot({ path: info.outputPath("tree-records.png") });
-  await list.getByRole("button", { name: /精读讨论/ }).click();
+  await parentList.getByRole("button", { name: /精读讨论/ }).click();
   await expect(
     page.getByRole("complementary", { name: "记录详情" }),
   ).toContainText("保留这条原文");
