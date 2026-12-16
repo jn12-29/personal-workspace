@@ -1,8 +1,8 @@
-# Personal Knowledge 产品规格
+# Workspace 知识库 产品规格
 
 ## 界面与设置
 
-独立知识库与 Workspace 内的知识库共享布局、控件和设置页。独立入口用 `#settings` 定位设置，内嵌入口使用工作区标签。设置按 Personal Agent、外观、工作区文件、键盘快捷键和服务信息分组。CLI 命令使用当前知识库的独立地址。工作区文件按需加载，AGENTS.md 和 MEMORY.md 支持编辑并确认放弃修改，overview.md 只读。独立主题保存在本机，内嵌主题跟随工作区，编辑器同步显示深浅色。
+知识库设置在工作区标签中打开。CLI 使用工作区根地址，主题跟随工作区。工作区文件按需加载，AGENTS.md 和 MEMORY.md 支持编辑并确认放弃修改，overview.md 只读。
 
 ## 知识身份和组织
 

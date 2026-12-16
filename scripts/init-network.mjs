@@ -4,7 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parse, stringify } from "yaml";
 import {
-  defaultPorts,
+  defaultPort,
   listenAddresses,
   serverSettings,
 } from "../packages/runtime/config.js";
@@ -33,7 +33,7 @@ export async function allocateNetwork(input) {
     allowedIps: [bind],
     hostnames: ["localhost"],
     loopback: true,
-    port: defaultPorts.workspace,
+    port: defaultPort,
     ...input,
   };
   const defaults = serverSettings(config);

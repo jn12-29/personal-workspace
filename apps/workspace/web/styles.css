@@ -717,3 +717,14 @@ button:disabled {
 .home .line small {
   flex: none;
 }
+
+.ws-dev {
+  flex: none;
+  font-size: 12px;
+  line-height: 22px;
+  font-weight: 600;
+  padding: 0 6px;
+  border-radius: 5px;
+  color: #753200;
+  background: #ffe4aa;
+}

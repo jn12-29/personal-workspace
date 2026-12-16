@@ -1,9 +1,8 @@
-import { ThemeSelector, type Theme } from "../../../packages/ui/theme.tsx";
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight, Copy, Download } from "lucide-react";
 import { request } from "./client.ts";
 import { Modal, useConfirm } from "./components.tsx";
-import pkg from "../package.json" with { type: "json" };
+import pkg from "../../workspace/package.json" with { type: "json" };
 
 const documents = [
   ["AGENTS.md", "Agent 操作指南"],
@@ -97,24 +96,11 @@ export function Settings({
 }: {
   workspaceSettings?: () => void;
 }) {
-  const [theme, setTheme] = useState<Theme>(
-    () => (document.documentElement.dataset.theme as Theme) || "system",
-  );
-  function applyTheme(next: Theme) {
-    setTheme(next);
-    if (next === "system") {
-      localStorage.removeItem("knowledge-theme");
-      delete document.documentElement.dataset.theme;
-    } else {
-      localStorage.setItem("knowledge-theme", next);
-      document.documentElement.dataset.theme = next;
-    }
-  }
   const [file, select] = useState("");
   const [message, report] = useState("");
   const field = useRef<HTMLTextAreaElement>(null);
-  const origin = document.documentElement.dataset.knowledge ?? location.origin;
-  const command = "knowledge config --server " + origin;
+  const origin = document.documentElement.dataset.origin ?? location.origin;
+  const command = "workspace config --server " + origin;
   async function copy() {
     try {
       await navigator.clipboard.writeText(command);
@@ -131,9 +117,9 @@ export function Settings({
         <h2>Personal Agent</h2>
         <div className="setting-row">
           <div>
-            <strong>Knowledge CLI</strong>
+            <strong>Workspace CLI</strong>
             <small>
-              下载后运行 <code>npm install -g ./knowledge-cli.tgz</code>
+              下载后运行 <code>npm install -g ./workspace-cli.tgz</code>
             </small>
           </div>
           <a
@@ -147,7 +133,7 @@ export function Settings({
           </a>
         </div>
         <div className="setting-row command-row">
-          <label htmlFor="knowledge-command">连接当前知识库</label>
+          <label htmlFor="knowledge-command">连接当前工作区</label>
           <div>
             <textarea
               rows={1}
@@ -164,24 +150,22 @@ export function Settings({
             </button>
           </div>
           <small role="status">
-            {message || "连接后运行 knowledge doctor 检查服务和版本。"}
+            {message || "连接后运行 workspace doctor 检查服务和版本。"}
           </small>
         </div>
       </section>
-      <section>
-        <h2>外观</h2>
-        <div className="setting-row">
-          <strong>主题</strong>
-          {workspaceSettings ? (
+      {workspaceSettings && (
+        <section>
+          <h2>外观</h2>
+          <div className="setting-row">
+            <strong>主题</strong>
             <button onClick={workspaceSettings}>
               在工作区设置中调整
               <ChevronRight />
             </button>
-          ) : (
-            <ThemeSelector value={theme} change={applyTheme} />
-          )}
-        </div>
-      </section>
+          </div>
+        </section>
+      )}
       <section>
         <h2>工作区文件</h2>
         {documents.map(([name, description]) => (
@@ -213,7 +197,7 @@ export function Settings({
         <h2>服务信息</h2>
         <div className="setting-row">
           <div>
-            <strong>Personal Knowledge · v{pkg.version}</strong>
+            <strong>Personal Workspace · v{pkg.version}</strong>
             <small>{origin}</small>
           </div>
         </div>

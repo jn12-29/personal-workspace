@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import pkg from "../package.json" with { type: "json" };
+
 import { envelope, id, conflict, Problem } from "../shared/model.ts";
 import { command, operation } from "./commands.ts";
 import { context, overview, search, workspace } from "./queries.ts";
@@ -39,21 +39,39 @@ export function errors(
     message: status === 500 ? "服务内部错误" : "请求格式或大小有误",
   });
 }
+export function knowledgeDescription() {
+  const prefix = "/api/agent/knowledge";
+  return {
+    reads: [
+      "/workspace",
+      "/overview.md",
+      "/context",
+      "/search",
+      "/revisions/:id/:v",
+      "/changes",
+      "/history",
+      "/assets/:id",
+      "/download/:id",
+      "/documents/:name",
+    ].map((path) => prefix + path),
+    writes: {
+      preview: { path: prefix + "/preview", schema: "envelope" },
+      apply: { path: prefix + "/apply", schema: "envelope" },
+      upload: { path: prefix + "/upload" },
+      documentUpdate: { path: prefix + "/documents/:name" },
+    },
+    schemas: {
+      operation: z.toJSONSchema(operation),
+      envelope: z.toJSONSchema(envelope),
+    },
+  };
+}
 export function api(db: DatabaseSync, publicOrigin: string) {
   const r = express.Router();
   r.use((_req, res, next) => {
     res.set("Cache-Control", "no-store");
     next();
   });
-  r.get("/describe", (_req, res) =>
-    res.json({
-      product: "Personal Knowledge",
-      version: pkg.version,
-      mode: "private",
-      operation: z.toJSONSchema(operation),
-      envelope: z.toJSONSchema(envelope),
-    }),
-  );
   r.get("/workspace", (req, res) =>
     res.json(
       req.query.limit === "1"
@@ -175,7 +193,7 @@ export function api(db: DatabaseSync, publicOrigin: string) {
         name === "MEMORY.md"
           ? "# 知识组织与表达偏好\n"
           : readFileSync(
-              new URL("../cli/agent-workspace/AGENTS.md", import.meta.url),
+              new URL("../agent-workspace/AGENTS.md", import.meta.url),
               "utf8",
             ),
     };

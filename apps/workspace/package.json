@@ -7,20 +7,20 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "build": "vite build",
+    "build": "vite build && npm run pack:cli",
     "start": "node server/main.ts",
     "dev": "node server/dev.ts",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint web server tests vite.config.js",
+    "lint": "eslint web server tests cli scripts vite.config.js",
     "test": "node --test tests/*.test.ts",
     "test:e2e": "playwright test",
     "check:update": "node server/check.ts",
-    "pack:service": "node ../../scripts/pack-service.mjs workspace",
+    "pack:service": "node ../../scripts/pack-service.mjs",
     "public": "node server/reader.ts",
-    "agent": "node ../planner/server/agent-cli.ts --workspace",
     "backup": "node server/maintenance.ts backup",
     "restore": "node server/maintenance.ts restore",
-    "combine": "node server/maintenance.ts combine"
+    "combine": "node server/maintenance.ts combine",
+    "pack:cli": "node scripts/pack-cli.mjs"
   },
   "dependencies": {
     "express": "^5.3.0",

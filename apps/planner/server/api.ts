@@ -2,11 +2,11 @@ import { randomBytes } from "node:crypto";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
 import type { DatabaseSync } from "node:sqlite";
-import packageInfo from "../package.json" with { type: "json" };
+import packageInfo from "../../workspace/package.json" with { type: "json" };
 import type { Bootstrap, HistoryScope } from "../shared/model.ts";
 import { idSchema } from "../shared/commands.ts";
 import { networkDownloadBytes, networkUploadBytes } from "../shared/network.ts";
-import { agentRoutes } from "./agent.ts";
+
 import type { createBackups } from "./backup.ts";
 import { runCommand } from "./commands.ts";
 import { PlannerError, reject } from "./errors.ts";
@@ -21,6 +21,7 @@ export function api(
   db: DatabaseSync,
   mode: Bootstrap["mode"],
   backups: ReturnType<typeof createBackups>,
+  agent: express.Router,
 ) {
   const router = express.Router();
 
@@ -63,8 +64,8 @@ export function api(
       res.status(204).end();
     },
   );
+  router.use("/agent", agent);
   router.use(jsonRequests);
-  router.use("/agent", agentRoutes(db, mode));
   router.use(plannerReads(db));
 
   router.get("/health", (_req, res) => {

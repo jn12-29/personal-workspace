@@ -1,98 +1,20 @@
 import { RecordVisibility } from "../../planner/web/components/record-visibility.tsx";
 import { ThemeSelector } from "../../../packages/ui/theme.tsx";
-import { useState, useEffect } from "react";
-import { ExternalLink, RefreshCw, ArrowRight } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight } from "lucide-react";
 import { workspace, useWorkspace } from "../../planner/web/workspace.ts";
 import { Timezone } from "../../planner/web/components/timezone.tsx";
 import { plan } from "./layout.ts";
-import pkg from "../package.json" with { type: "json" };
-
-function Service({
-  name,
-  origin,
-  path,
-  configure,
-}: {
-  name: string;
-  origin: string;
-  path: string;
-  configure: () => void;
-}) {
-  const [version, setVersion] = useState<string>();
-  const [attempt, retry] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch(path, {
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
-    })
-      .then(async (r) => {
-        if (!r.ok) throw Error();
-        return r.json();
-      })
-      .then((data) => setVersion(data.version))
-      .catch(() => {
-        if (!controller.signal.aborted) setVersion("");
-      });
-    return () => controller.abort();
-  }, [path, attempt]);
-  return (
-    <div className="setting-row">
-      <div>
-        <strong>{name}</strong>{" "}
-        <span className="service-version" role="status">
-          {version === undefined
-            ? "连接中…"
-            : version
-              ? "v" + version
-              : "连接失败"}
-        </span>
-        <small>{origin}</small>
-      </div>
-      <div className="button-group">
-        {version === "" && (
-          <button
-            className="button quiet"
-            onClick={() => {
-              setVersion(undefined);
-              retry((n) => n + 1);
-            }}
-          >
-            <RefreshCw />
-            重试
-          </button>
-        )}
-        <a
-          className="button quiet"
-          href={origin + (name === "Planner" ? "/#planner?view=plan" : "/")}
-          target="_blank"
-          rel="noreferrer"
-          aria-label={"独立打开 " + name}
-        >
-          独立打开
-          <ExternalLink />
-        </a>
-        <button
-          className="button quiet"
-          onClick={configure}
-          aria-label={name + " 设置"}
-        >
-          设置
-          <ArrowRight />
-        </button>
-      </div>
-    </div>
-  );
-}
-
+import type { ServiceInfo } from "./main.tsx";
 export function Preferences({
-  origins,
+  service,
   open,
   recent,
   tabs,
   clear,
   reset,
 }: {
-  origins: { planner: string; knowledge: string };
+  service: ServiceInfo;
   open: (key: string) => void;
   recent: number;
   tabs: number;
@@ -190,18 +112,51 @@ export function Preferences({
           </section>
           <section>
             <h2>应用与连接</h2>
-            <Service
-              name="Planner"
-              origin={origins.planner}
-              path="/api/agent/describe"
-              configure={() => open(plan({ view: "settings" }))}
-            />
-            <Service
-              name="Knowledge"
-              origin={origins.knowledge}
-              path="/knowledge/api/agent/describe"
-              configure={() => open("knowledge/settings")}
-            />
+            <div className="setting-row">
+              <div>
+                <strong>{service.product}</strong>{" "}
+                <span className="service-version">
+                  v{service.version} ·{" "}
+                  {service.mode === "development" ? "开发环境" : "生产环境"}
+                </span>
+                <small>{service.origin}</small>
+              </div>
+              <div className="button-group">
+                <button
+                  className="button quiet"
+                  onClick={() => open(plan({ view: "settings" }))}
+                >
+                  规划设置
+                  <ArrowRight />
+                </button>
+                <button
+                  className="button quiet"
+                  onClick={() => open("knowledge/settings")}
+                >
+                  知识库设置
+                  <ArrowRight />
+                </button>
+              </div>
+            </div>
+            <div className="setting-row">
+              <div>
+                <strong>Workspace CLI</strong>
+                <small>workspace config --server {service.origin}</small>
+              </div>
+              <div className="button-group">
+                <a className="button quiet" href="/install/cli.tgz">
+                  下载 CLI
+                </a>
+                <a
+                  className="button quiet"
+                  href="/install/agent-guide"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  接入指南
+                </a>
+              </div>
+            </div>
           </section>
           <section>
             <h2>数据与同步</h2>
@@ -221,12 +176,6 @@ export function Preferences({
                 工作区备份与规划导出
                 <ArrowRight />
               </button>
-            </div>
-            <div className="setting-row">
-              <strong>Personal Workspace</strong>
-              <small>
-                v{pkg.version} · {location.origin}
-              </small>
             </div>
           </section>
           <section>

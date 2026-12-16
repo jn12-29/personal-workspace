@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
@@ -18,7 +18,8 @@ export async function services() {
     publicPort = await freePort();
   const env = {
     ...process.env,
-    KNOWLEDGE_HOME: dir,
+    WORKSPACE_HOME: dir,
+    WORKSPACE_PORT: String(port),
     KNOWLEDGE_PUBLIC_DIR: join(dir, "Public"),
     KNOWLEDGE_PUBLIC_PORT: String(publicPort),
     XDG_CONFIG_HOME: join(dir, "cli"),
@@ -61,21 +62,8 @@ export async function services() {
     await rm(dir, { recursive: true, force: true });
   }
   try {
-    const prod = join(dir, "Production");
-    await mkdir(prod);
-    await writeFile(
-      join(prod, "production.yaml"),
-      JSON.stringify({
-        server: {
-          bind: "127.0.0.1",
-          port,
-          allowedIps: ["127.0.0.1"],
-          hostnames: ["localhost"],
-        },
-      }),
-    );
-    await start(["server/main.ts", "serve"], origin + "/api/agent/workspace");
-    await start(["server/reader.ts"], reader + "/catalog");
+    await start(["tests/http.ts"], origin + "/api/agent/knowledge/workspace");
+    await start(["../workspace/server/reader.ts"], reader + "/catalog");
     return { origin, reader, dir, env, stop };
   } catch (e) {
     await stop();

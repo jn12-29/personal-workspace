@@ -54,7 +54,9 @@ export function migrate(db: DatabaseSync): void {
   const version = versionOf(db);
   if (version === schemaVersion) return;
   if (version > schemaVersion)
-    throw new Error("This database requires a newer Personal Planner version.");
+    throw new Error(
+      "This database requires a newer Personal Workspace version.",
+    );
 
   transaction(db, () => {
     db.function("migrate_plan", (text) => migratePlanJson(String(text)));

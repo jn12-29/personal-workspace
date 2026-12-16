@@ -7,13 +7,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Payload } from "../shared/commands.ts";
 import { runCommand } from "../server/commands.ts";
-import { agentSocketPath } from "../server/config.js";
+import { agentSocketPath } from "../../../packages/runtime/workspace.js";
 import { head, migrate, openDatabase } from "../server/db.ts";
 
 export const moment = new Date("2026-12-01T09:30:00.000Z");
 
 const performanceBudgetMultiplier = Number(
-  process.env.PLANNER_PERF_BUDGET_MULTIPLIER ?? 1,
+  process.env.WORKSPACE_PERF_BUDGET_MULTIPLIER ?? 1,
 );
 export const performanceBudgetMs = (milliseconds: number) =>
   milliseconds * performanceBudgetMultiplier;
@@ -69,7 +69,7 @@ export function plannerTestEnv(directory: string) {
   return {
     ...Object.fromEntries(
       Object.entries(process.env).filter(
-        ([key]) => !/^PLANNER_(SERVER$|AUTH_|CF_|BEARER_|BASIC_)/.test(key),
+        ([key]) => !/^WORKSPACE_(SERVER$|AUTH_|CF_|BEARER_|BASIC_)/.test(key),
       ),
     ),
     XDG_CONFIG_HOME: directory,
@@ -92,7 +92,7 @@ export function agentRequest(dataDir: string, path: string, body?: object) {
     const req = request(
       {
         socketPath: agentSocketPath(dataDir),
-        path: "/api/agent" + path,
+        path: "/api/agent/planner" + path,
         method: body ? "POST" : "GET",
         headers: body ? { "Content-Type": "application/json" } : {},
       },

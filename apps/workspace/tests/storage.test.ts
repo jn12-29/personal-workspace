@@ -1,4 +1,5 @@
 import test from "node:test";
+import { context } from "../../knowledge/server/queries.ts";
 import { search } from "../server/queries.ts";
 import { review } from "../../planner/server/queries.ts";
 import assert from "node:assert/strict";
@@ -147,6 +148,16 @@ test("Combine independent files, restore a single snapshot and rebuild the publi
       members: [{ id: article, assets: [asset] }],
     },
   });
+  write(db, {
+    op: "submit",
+    batch: randomUUID(),
+    actions: [{ kind: "title", id: article, value: "Pending title" }],
+  });
+  db.prepare("INSERT INTO documents VALUES(?,?,?)").run(
+    "MEMORY.md",
+    "Preferences",
+    randomUUID(),
+  );
   db.close();
   const snapshot = run("backup");
   const changed = openStore(live, published);
@@ -160,7 +171,7 @@ test("Combine independent files, restore a single snapshot and rebuild the publi
     0,
   );
   changed.exec(
-    "DELETE FROM project_links; DELETE FROM notes; DELETE FROM blobs",
+    "DELETE FROM project_links; DELETE FROM notes; DELETE FROM blobs; DELETE FROM documents; DELETE FROM changes",
   );
   changed.close();
   run("restore", snapshot);
@@ -176,6 +187,11 @@ test("Combine independent files, restore a single snapshot and rebuild the publi
     restored.prepare("SELECT name FROM blobs WHERE id=?").get(privateAsset)
       ?.name,
     "private.txt",
+  );
+  assert.equal(context(restored, article, true).note.title, "Pending title");
+  assert.equal(
+    restored.prepare("SELECT body FROM documents").get()?.body,
+    "Preferences",
   );
   restored.close();
   const reader = openDatabase(published, true);
@@ -204,7 +220,7 @@ test("Combine independent files, restore a single snapshot and rebuild the publi
   reader.close();
 });
 
-test("Either standalone database can acquire the second module", async (t) => {
+test("Opening a legacy single-module database retains existing IDs and epochs", async (t) => {
   const tmp = await temporary();
   t.after(tmp.dispose);
   for (const first of ["planner", "knowledge"]) {

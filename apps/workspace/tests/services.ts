@@ -37,7 +37,6 @@ export async function services(loopbackProxyOrigins: string[] = []) {
     WORKSPACE_HOME: storage.directory,
     WORKSPACE_BACKUPS: storage.backupDir,
     WORKSPACE_NETWORK: networkFile,
-    KNOWLEDGE_HOME: join(storage.directory, "knowledge"),
     KNOWLEDGE_PUBLIC_DIR: join(storage.directory, "published"),
     WORKSPACE_ORIGINS: "",
   };
@@ -55,8 +54,9 @@ export async function services(loopbackProxyOrigins: string[] = []) {
       }
     });
     for await (const line of createInterface({ input: child.stdout })) {
-      if (line.startsWith("Workspace http://"))
-        return line.slice("Workspace ".length);
+      const address =
+        /^Workspace \((?:development|production)\) (http:\/\/\S+)$/.exec(line);
+      if (address) return address[1];
     }
     throw Error("Service stopped");
   }

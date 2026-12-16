@@ -383,7 +383,7 @@ function Knowledge({ host }: { host?: Host }) {
           <span className="brand-mark">
             <BookOpen />
           </span>
-          <strong>Personal Knowledge</strong>
+          <strong>Workspace · 知识库</strong>
         </header>
       )}
       <div className="search">

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { createHash, X509Certificate } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export async function certificate(directory: string) {
@@ -34,11 +34,5 @@ export async function certificate(directory: string) {
     ],
     { stdio: "ignore" },
   );
-  const ca = await readFile(certFile);
-  const publicKey = new X509Certificate(ca).publicKey.export({
-    type: "spki",
-    format: "der",
-  });
-  const spki = createHash("sha256").update(publicKey).digest("base64");
-  return { certFile, keyFile, ca, spki };
+  return { certFile, keyFile };
 }

@@ -166,7 +166,7 @@ function renderOverview(
     ? allActive.filter((item) => focused.has(item.id))
     : allActive;
   const output = [
-    "# Personal Planner · overview.md",
+    "# Personal Workspace · overview.md",
     "",
     `生成 ${now.toISOString()} · ${today} · ${timezone} · v${version}`,
     `工作区修订 ${revision}`,
@@ -210,8 +210,8 @@ function renderOverview(
     );
   };
   const scope = itemId
-    ? "planner context <ITEM_ID> --depth 32 --offset 0"
-    : "planner workspace active --offset 0";
+    ? "workspace planner context <ITEM_ID> --depth 32 --offset 0"
+    : "workspace planner list active --offset 0";
   const recordScope = itemId ? " --item <ITEM_ID>" : "";
   const itemSummary = (item: Item) => {
     const path = itemPath(item, paths)
@@ -238,7 +238,7 @@ function renderOverview(
           .join(" · "),
       ),
     plan.length,
-    itemId ? scope : "planner workspace plan --offset 0",
+    itemId ? scope : "workspace planner list plan --offset 0",
     4300,
   );
   const waiting = active
@@ -357,7 +357,7 @@ function renderOverview(
     "待整理事项",
     pending.slice(0, limit).map(itemSummary),
     pending.length,
-    itemId ? scope : "planner workspace inbox --offset 0",
+    itemId ? scope : "workspace planner list inbox --offset 0",
     1100,
   );
   const drafts = recordPage(db, {
@@ -370,7 +370,7 @@ function renderOverview(
     "待整理记录",
     drafts.rows.map((r) => recordLine(r) + " · " + inline(clip(r.body, 160))),
     drafts.total,
-    "planner record list --scope inbox" + recordScope,
+    "workspace planner record list --scope inbox" + recordScope,
     1500,
   );
 
@@ -386,7 +386,7 @@ function renderOverview(
         (r.refs.length ? ` · ${r.refs.length} 条来源，见原记录` : ""),
     ),
     recent.records.total,
-    `planner review ${days}` + recordScope,
+    `workspace planner review ${days}` + recordScope,
     1750,
   );
   section(
@@ -400,7 +400,7 @@ function renderOverview(
         localDay(new Date(item.endedAt!), timezone),
     ),
     recent.total,
-    `planner review ${days}` + recordScope,
+    `workspace planner review ${days}` + recordScope,
     1250,
   );
   const suggestions = pendingContent(db, "all", "", undefined, {
@@ -419,13 +419,13 @@ function renderOverview(
     "待审阅建议",
     suggestions.slice(0, limit),
     suggestions.length,
-    "planner changes show",
+    "workspace planner changes show",
     900,
   );
   output.push(
     "## 深入查询",
     "",
-    '用 `planner search "标题关键词" --json` 获取匹配对象，再用 `planner item <ID>` 或 `planner record show <ID>` 查看全文。送审前用 `planner workspace --limit 1 --json` 保存基线。',
+    '用 `workspace planner search "标题关键词" --json` 获取匹配对象，再用 `workspace planner item <ID>` 或 `workspace planner record show <ID>` 查看全文。送审前用 `workspace planner list --limit 1 --json` 保存基线。',
     "",
   );
   return output.join("\n");

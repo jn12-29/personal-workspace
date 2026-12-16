@@ -1,21 +1,34 @@
 import { fileURLToPath } from "node:url";
-import { join, resolve, relative, isAbsolute } from "node:path";
-import { mkdirSync, chmodSync } from "node:fs";
+import { join, relative, isAbsolute } from "node:path";
+import { existsSync, mkdirSync, chmodSync } from "node:fs";
 
 import { openStore } from "../../knowledge/server/storage.ts";
-import { migrate } from "../../planner/server/db.ts";
+import { backupDatabase } from "../../planner/server/backup.ts";
 import {
-  workspaceHome as home,
+  migrate,
+  openDatabase,
+  versionOf,
+  schemaVersion,
+} from "../../planner/server/db.ts";
+import {
   workspaceStorage as storage,
   databaseFile,
 } from "../../../packages/runtime/workspace.js";
 
-const publicDir = resolve(
-  process.env.KNOWLEDGE_PUBLIC_DIR ?? join(home, "Public"),
-);
-const publicFile = join(publicDir, "published.sqlite");
+import { publicDir, publicFile } from "../../knowledge/server/config.ts";
 export { storage };
 export const live = join(storage.dataDir, databaseFile);
+export async function backupBeforeUpgrade() {
+  if (!existsSync(live)) return;
+  const db = openDatabase(live, true);
+  let version;
+  try {
+    version = versionOf(db);
+  } finally {
+    db.close();
+  }
+  if (version < schemaVersion) await backupDatabase(storage, "pre-migration");
+}
 export function openWorkspace() {
   const checkout = fileURLToPath(new URL("../../../", import.meta.url));
   for (const dir of [storage.dataDir, storage.backupDir, checkout]) {

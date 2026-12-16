@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { join } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
-import packageInfo from "../cli/package.json" with { type: "json" };
+import packageInfo from "../../workspace/cli/package.json" with { type: "json" };
 import type { ResultRow } from "../shared/model.ts";
-import { serve } from "../server/http.js";
+import { serve } from "./http.js";
 import { openDatabase } from "../server/db.ts";
 import { freePort, plannerTestEnv, scenario, temporary } from "./helpers.ts";
 
@@ -17,27 +17,25 @@ const run = promisify(execFile);
 test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the browser", async () => {
   const storage = await temporary();
   const temporaryPrefix = join(storage.directory, "install");
-  const assets = join(storage.directory, "assets");
-  const config = {
-    ...storage,
-    bind: "127.0.0.1",
-    port: await freePort(),
-    allowedIps: ["127.0.0.1"],
-    hostnames: [],
-  };
-  const options = { assetDir: assets, autoBackup: false, signals: false };
+  const port = await freePort();
   let host: Awaited<ReturnType<typeof serve>> | undefined;
   try {
-    await mkdir(assets);
-    await writeFile(join(assets, "index.html"), "<title>Fixture</title>");
     const release = join(storage.directory, "release");
-    await run("npm", ["run", "--silent", "pack:cli", "--", release]);
-    const tarball = join(release, "planner-cli.tgz");
+    await run("npm", [
+      "run",
+      "--silent",
+      "-w",
+      "personal-workspace-server",
+      "pack:cli",
+      "--",
+      release,
+    ]);
+    const tarball = join(release, "workspace-cli.tgz");
     assert.equal(
       (await readFile(join(release, "SHA256SUMS"), "utf8")).trim(),
       createHash("sha256")
         .update(await readFile(tarball))
-        .digest("hex") + "  planner-cli.tgz",
+        .digest("hex") + "  workspace-cli.tgz",
     );
     const install = () =>
       run("npm", [
@@ -51,18 +49,29 @@ test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the brows
         tarball,
       ]);
     await install();
-    const executable = join(temporaryPrefix, "bin", "planner");
+    const executable = join(temporaryPrefix, "bin", "workspace");
     const cliOptions = {
       cwd: storage.directory,
       env: plannerTestEnv(storage.directory),
     };
     const cli = async (...args: string[]) =>
-      JSON.parse((await run(executable, args, cliOptions)).stdout);
-    const help = (await run(executable, ["apply", "--help"], cliOptions))
-      .stdout;
+      JSON.parse(
+        (
+          await run(
+            executable,
+            ["config", "doctor", "describe"].includes(args[0])
+              ? args
+              : ["planner", ...args],
+            cliOptions,
+          )
+        ).stdout,
+      );
+    const help = (
+      await run(executable, ["planner", "apply", "--help"], cliOptions)
+    ).stdout;
     assert.match(help, /exact|same file and commandId/);
     const reviewHelp = (
-      await run(executable, ["changes", "--help"], cliOptions)
+      await run(executable, ["planner", "changes", "--help"], cliOptions)
     ).stdout;
     for (const command of [
       "list",
@@ -78,12 +87,12 @@ test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the brows
     const recordHelp = (
       await run(
         executable,
-        ["record", "show", randomUUID(), "--help"],
+        ["planner", "record", "show", randomUUID(), "--help"],
         cliOptions,
       )
     ).stdout;
     assert.match(recordHelp, /--scope pending/);
-    host = await serve(config, options);
+    host = await serve(storage, { port });
     const origin = host.origin;
     assert.equal(
       (await run(executable, ["--version"], cliOptions)).stdout.trim(),
@@ -116,7 +125,7 @@ test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the brows
       guide,
     );
     const baseline = await cli("agent", "read", "MEMORY.md", "--json");
-    const documentPath = origin + "/api/agent/documents/MEMORY.md";
+    const documentPath = origin + "/api/agent/planner/documents/MEMORY.md";
     assert.equal(
       (
         await fetch(documentPath, {
@@ -140,8 +149,13 @@ test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the brows
       baseline.version,
     );
     assert.equal(
-      (await run(executable, ["agent", "read", "MEMORY.md"], cliOptions))
-        .stdout,
+      (
+        await run(
+          executable,
+          ["planner", "agent", "read", "MEMORY.md"],
+          cliOptions,
+        )
+      ).stdout,
       memo,
     );
     const freshDirectory = join(storage.directory, "fresh-agent-workspace");
@@ -156,12 +170,17 @@ test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the brows
     assert.ok(!Object.hasOwn(doctor, "apiVersion"));
     assert.equal(doctor.cliVersion, packageInfo.version);
     assert.equal(doctor.serverVersion, packageInfo.version);
-    const describe = await cli("describe", "--json");
+    const describe = (await cli("describe", "--json")).modules.planner;
     assert.ok(
-      describe.reads.includes("/api/agent/overview.md?days=7|30&item=UUID"),
+      describe.reads.includes(
+        "/api/agent/planner/overview.md?days=7|30&item=UUID",
+      ),
     );
-    assert.equal(describe.writes.apply.path, "/api/agent/apply");
-    assert.equal(describe.writes.changesLoad.path, "/api/agent/changes/load");
+    assert.equal(describe.writes.apply.path, "/api/agent/planner/apply");
+    assert.equal(
+      describe.writes.changesLoad.path,
+      "/api/agent/planner/changes/load",
+    );
     for (const operation of [
       "changesEdit",
       "changesWithdraw",
@@ -188,22 +207,15 @@ test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the brows
       "--attention",
       "inbox",
     );
-    const page = await cli("workspace", "active", "--limit", "1");
+    const page = await cli("list", "active", "--limit", "1");
     assert.equal(page.items.length, 1);
     assert.equal(page.total, 2);
     assert.equal(page.nextOffset, 1);
-    const plan = await cli("workspace", "plan");
+    const plan = await cli("list", "plan");
     assert.deepEqual(plan.items, [...alpha.patch.items, ...beta.patch.items]);
     assert.equal(plan.total, 2);
     assert.equal(plan.nextOffset, null);
-    const nextPlan = await cli(
-      "workspace",
-      "plan",
-      "--limit",
-      "1",
-      "--offset",
-      "1",
-    );
+    const nextPlan = await cli("list", "plan", "--limit", "1", "--offset", "1");
     assert.deepEqual(nextPlan.items, beta.patch.items);
 
     const snapshot = await (await fetch(origin + "/api/bootstrap")).json();
@@ -226,7 +238,7 @@ test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the brows
         actions: [{ kind: "complete", id: item.id }],
       },
     };
-    const crossOrigin = await fetch(origin + "/api/agent/apply", {
+    const crossOrigin = await fetch(origin + "/api/agent/planner/apply", {
       method: "POST",
       headers: {
         Origin: "https://unlisted.example",
@@ -250,10 +262,7 @@ test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the brows
     const planFile = join(storage.directory, "batch.json");
     await writeFile(planFile, JSON.stringify(envelope));
     assert.equal((await cli("preview", "--file", planFile)).preview, true);
-    assert.equal(
-      (await cli("workspace", "active")).revision,
-      snapshot.revision,
-    );
+    assert.equal((await cli("list", "active")).revision, snapshot.revision);
     const submitted = await cli("apply", "--file", planFile);
     assert.equal(submitted.patch.items[0].lifecycle, "done");
     assert.deepEqual(await cli("apply", "--file", planFile), submitted);
@@ -269,21 +278,20 @@ test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the brows
       (await cli("record", "show", recordId)).body,
       "待整理的实验现象。",
     );
-    assert.equal(
-      (await cli("workspace", "inbox")).records.rows[0].id,
-      recordId,
-    );
+    assert.equal((await cli("list", "inbox")).records.rows[0].id, recordId);
     assert.equal(
       (await cli("record", "list", "--scope", "home")).rows[0].id,
       recordId,
     );
-    const overview = await fetch(origin + "/api/agent/overview.md");
+    const overview = await fetch(origin + "/api/agent/planner/overview.md");
     assert.match(overview.headers.get("content-type") ?? "", /^text\/markdown/);
     assert.equal(overview.headers.get("cache-control"), "no-store");
     const summary = await overview.text();
-    const cliSummary = (await run(executable, ["overview"], cliOptions)).stdout;
+    const cliSummary = (
+      await run(executable, ["planner", "overview"], cliOptions)
+    ).stdout;
     for (const text of [summary, cliSummary]) {
-      assert.match(text, /# Personal Planner · overview\.md/);
+      assert.match(text, /# Personal Workspace · overview\.md/);
       assert.match(text, /待整理的实验现象/);
       assert.ok(!text.includes(recordId));
     }
@@ -366,7 +374,7 @@ test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the brows
     await assert.rejects(
       run(
         executable,
-        ["record", "add", "不能猜测归属", "--link", "提交结果复核"],
+        ["planner", "record", "add", "不能猜测归属", "--link", "提交结果复核"],
         cliOptions,
       ),
       (error: { stderr: string }) => {
@@ -450,7 +458,7 @@ test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the brows
       assert.equal(row.item.endedAt, endedAt.toISOString());
       assert.equal(row.path, item.title);
     }
-    const before = await cli("workspace", "active", "--limit", "1");
+    const before = await cli("list", "active", "--limit", "1");
     const intent = {
       title: "Draft from an independent machine",
       actions: [
@@ -499,7 +507,7 @@ test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the brows
     assert.equal(staged.state, "open");
     assert.equal(staged.url, "/?changes=pending");
     assert.equal(
-      (await cli("workspace", "active", "--limit", "1")).revision,
+      (await cli("list", "active", "--limit", "1")).revision,
       before.revision,
     );
     await writeFile(
@@ -509,13 +517,13 @@ test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the brows
     await assert.rejects(
       run(
         executable,
-        ["changes", "load", "invalid.json", "--replace"],
+        ["planner", "changes", "load", "invalid.json", "--replace"],
         cliOptions,
       ),
       { code: 2 },
     );
     assert.equal((await cli("changes", "show", file.id)).file.id, file.id);
-    const draft = await fetch(origin + "/api/agent/changes/review", {
+    const draft = await fetch(origin + "/api/agent/planner/changes/review", {
       method: "POST",
       headers: { Origin: origin, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -544,9 +552,12 @@ test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the brows
     const preview = await cli("changes", "preview", "--all");
     assert.equal(preview.patch.items[0].title, "Title confirmed in browser");
     assert.equal(preview.identity.draftRevision, 2);
-    await assert.rejects(run(executable, ["changes", "apply"], cliOptions), {
-      code: 2,
-    });
+    await assert.rejects(
+      run(executable, ["planner", "changes", "apply"], cliOptions),
+      {
+        code: 2,
+      },
+    );
     const selectionPath = join(storage.directory, "selection.json");
     await writeFile(selectionPath, JSON.stringify(preview));
     const executed = await cli("changes", "apply", "--file", selectionPath);
@@ -636,13 +647,14 @@ test("T07 T08 T09 — packed CLI uses the same HTTP access boundary as the brows
     assert.equal((await captureReview()).count, 0);
 
     await host.stop();
-    host = await serve({ ...config, allowedIps: ["100.64.0.2"] }, options);
+    host = await serve(storage, { port, deny: true });
     for (const path of [
       "/",
       "/api/agent/describe",
-      "/api/agent/workspace",
-      "/api/agent/overview.md",
-      "/api/agent/documents/MEMORY.md",
+      "/api/agent/planner/workspace",
+      "/api/agent/knowledge/workspace",
+      "/api/agent/planner/overview.md",
+      "/api/agent/planner/documents/MEMORY.md",
     ]) {
       const rejected: Response = await fetch(host.origin + path, {
         headers: { "X-Forwarded-For": "100.64.0.2" },

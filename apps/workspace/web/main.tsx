@@ -47,34 +47,39 @@ import "./styles.css";
 import "../../../packages/ui/theme.css";
 const layoutKey = "workspace-layout",
   accessKey = "workspace-recent";
-type Origins = { planner: string; knowledge: string };
+export type ServiceInfo = {
+  origin: string;
+  product: string;
+  version: string;
+  mode: "development" | "production";
+};
 function Startup() {
-  const [origins, setOrigins] = useState<Origins>();
+  const [service, setService] = useState<ServiceInfo>();
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/origins", {
+    fetch("/api/service", {
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
     })
       .then(async (response) => {
         if (!response.ok) throw Error(response.statusText);
-        const addresses: Origins = await response.json();
-        Object.assign(document.documentElement.dataset, addresses);
-        setOrigins(addresses);
+        const info: ServiceInfo = await response.json();
+        document.documentElement.dataset.origin = info.origin;
+        setService(info);
       })
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true);
       });
     return () => controller.abort();
   }, [attempt]);
-  if (origins) return <Shell origins={origins} />;
+  if (service) return <Shell service={service} />;
   return (
     <main className="ws-start" role="status">
       <h1>Workspace</h1>
       {failed ? (
         <>
-          <p>无法读取应用地址，请检查工作区连接。</p>
+          <p>无法读取服务信息，请检查工作区连接。</p>
           <button
             onClick={() => {
               setFailed(false);
@@ -115,7 +120,7 @@ function restore(): Layout {
   const key = address();
   return key && key !== layout.current ? select(layout, key) : layout;
 }
-function Shell({ origins }: { origins: Origins }) {
+function Shell({ service }: { service: ServiceInfo }) {
   const state = useWorkspace();
   const [layout, set] = useState(restore),
     [small, size] = useState(narrow.matches),
@@ -250,8 +255,11 @@ function Shell({ origins }: { origins: Origins }) {
   }
   const tabTitle = title(current);
   useEffect(() => {
-    document.title = tabTitle + " · Workspace";
-  }, [tabTitle]);
+    document.title =
+      (service.mode === "development" ? "[开发] " : "") +
+      tabTitle +
+      " · Workspace";
+  }, [tabTitle, service.mode]);
   const external = "/#" + current;
   const overlay = small || (two && compact);
   const showSide = !!panel && (!overlay || drawer);
@@ -352,6 +360,9 @@ function Shell({ origins }: { origins: Origins }) {
           >
             <PanelLeft />
           </button>
+          {service.mode === "development" && (
+            <span className="ws-dev">开发环境</span>
+          )}
           <div ref={tabStrip} className="ws-tabs">
             {tabs.map((key) => {
               const Icon =
@@ -562,7 +573,7 @@ function Shell({ origins }: { origins: Origins }) {
                   ) : key === "settings" ? (
                     <Preferences
                       open={open}
-                      origins={origins}
+                      service={service}
                       tabs={tabs.length}
                       recent={recent.length}
                       reset={() => set(initial)}

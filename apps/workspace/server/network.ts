@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { parse } from "yaml";
 import {
-  defaultPorts,
+  defaultPort,
   serverSettings,
 } from "../../../packages/runtime/config.js";
 export function network(env = process.env) {
@@ -15,7 +15,7 @@ export function network(env = process.env) {
   return serverSettings({
     bind,
     loopbackAddress: bind,
-    port: Number(env.WORKSPACE_PORT ?? defaultPorts.workspace),
+    port: Number(env.WORKSPACE_PORT ?? defaultPort),
     allowedIps: [bind],
     hostnames: ["localhost"],
     loopbackProxyOrigins: env.WORKSPACE_ORIGINS?.split(",") || [],

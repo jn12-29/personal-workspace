@@ -11,3 +11,4 @@ export const workspaceStorage = {
   dataDir: join(workspaceHome, "Data"),
   backupDir: process.env.WORKSPACE_BACKUPS ?? join(workspaceHome, "Backups"),
 };
+export const agentSocketPath = (dataDir) => join(dataDir, ".agent", "ipc");

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { lstat, mkdir, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { lstat } from "node:fs/promises";
+import { dirname } from "node:path";
 import test from "node:test";
-import { agentSocketPath } from "../server/config.js";
-import { serve } from "../server/http.js";
+import { agentSocketPath } from "../../../packages/runtime/workspace.js";
+import { serve } from "./http.js";
 import type { Payload } from "../shared/commands.ts";
 import type {
   AgentActivity,
@@ -18,54 +18,34 @@ import { agentRequest, freePort, temporary } from "./helpers.ts";
 test("AG01–AG04 — local CLI, atomic preview/apply, concurrency and browser undo", async (t) => {
   const storage = await temporary();
   t.after(() => storage.dispose());
-  const assets = join(storage.directory, "assets");
-  await mkdir(assets);
-  await writeFile(join(assets, "index.html"), "<title>Fixture</title>");
-  const config = join(storage.directory, "agent.yaml");
-  await writeFile(
-    config,
-    JSON.stringify({
-      server: { bind: "100.64.0.1", port: 5173, allowedIps: ["100.64.0.2"] },
-      storage: { dataDir: storage.dataDir, backupDir: storage.backupDir },
-      agent: { enabled: true },
-    }),
-  );
-  const host = await serve(
-    {
-      ...storage,
-      bind: "127.0.0.1",
-      port: await freePort(),
-      allowedIps: ["127.0.0.1"],
-      hostnames: [],
-      agentEnabled: true,
-    },
-    { assetDir: assets, autoBackup: false, signals: false },
-  );
+  const host = await serve(storage, {
+    port: await freePort(),
+    agentEnabled: true,
+  });
   t.after(() => host.stop());
   const socket = agentSocketPath(storage.dataDir);
   assert.equal((await lstat(dirname(socket))).mode & 0o777, 0o700);
   assert.equal((await lstat(socket)).mode & 0o777, 0o600);
-  assert.equal(
-    (await fetch(host.origin + "/api/agent/v2/describe")).status,
-    404,
-  );
-
   const cli = (args: string[], body?: object) =>
     new Promise<{ status: number; data: unknown }>((resolve, reject) => {
       const child = execFile(
         process.execPath,
         [
           "--disable-warning=ExperimentalWarning",
-          "server/agent-cli.ts",
-          "--config",
-          config,
+          "../workspace/cli/workspace.js",
+          "--socket",
+          socket,
+          ...(args[0] === "describe" ? [] : ["planner"]),
           ...args,
         ],
         (error, out, err) => {
           try {
             resolve({
               status: error ? Number(error.code) : 0,
-              data: JSON.parse(error ? err : out),
+              data:
+                args[0] === "describe"
+                  ? JSON.parse(out).modules.planner
+                  : JSON.parse(error ? err : out),
             });
           } catch {
             reject(error ?? new Error(err || out));
@@ -76,18 +56,18 @@ test("AG01–AG04 — local CLI, atomic preview/apply, concurrency and browser u
     });
   const describe = await cli(["describe"]);
   assert.equal(describe.status, 0);
-  assert.ok(!Object.hasOwn(describe.data as object, "apiVersion"));
+
   assert.equal(
     (describe.data as { writes: { apply: { path: string } } }).writes.apply
       .path,
-    "/api/agent/apply",
+    "/api/agent/planner/apply",
   );
   assert.ok(
     (describe.data as { schemas: { batch: { properties: object } } }).schemas
       .batch.properties,
   );
-  const badQuery = await cli(["workspace", "unknown"]);
-  assert.equal(badQuery.status, 1);
+  const badQuery = await cli(["list", "unknown"]);
+  assert.equal(badQuery.status, 2);
   assert.equal((badQuery.data as { code: string }).code, "BAD_QUERY");
 
   const local = (path: string, body?: object) =>
@@ -134,7 +114,7 @@ test("AG01–AG04 — local CLI, atomic preview/apply, concurrency and browser u
     id: parent,
     attention: "none",
   });
-  const scoped = await cli(["workspace", "inbox"]);
+  const scoped = await cli(["list", "inbox"]);
   assert.equal(scoped.status, 0);
   assert.deepEqual(
     (scoped.data as { items: Item[] }).items.map(({ id }) => id),
@@ -315,7 +295,4 @@ test("AG01–AG04 — local CLI, atomic preview/apply, concurrency and browser u
     (await read()).items.find(({ id }) => id === inbox)?.title,
     "手动调整标题",
   );
-
-  await host.stop();
-  await assert.rejects(lstat(socket), { code: "ENOENT" });
 });

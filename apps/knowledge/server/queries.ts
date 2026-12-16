@@ -153,6 +153,6 @@ export function overview(db: DatabaseSync) {
     "## 待整理",
     list(active.filter((n) => n.inbox)),
     "## 下一步",
-    "knowledge tree · knowledge search 关键词 · knowledge context ID · knowledge changes show",
+    "workspace knowledge tree · workspace knowledge search 关键词 · workspace knowledge context ID · workspace knowledge changes show",
   ].join("\n\n");
 }

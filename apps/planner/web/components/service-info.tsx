@@ -1,6 +1,6 @@
 import { Activity } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { productName } from "../../shared/model.ts";
+
 import {
   networkDownloadBytes,
   networkUploadBytes,
@@ -85,7 +85,7 @@ export function ServiceInfo({
       <h2 id="service-info-heading">服务信息</h2>
       <div className="service-info-row">
         <p>
-          {productName}{" "}
+          Personal Workspace{" "}
           <span className="muted">
             {version} · {mode === "development" ? "开发环境" : "生产环境"}
           </span>

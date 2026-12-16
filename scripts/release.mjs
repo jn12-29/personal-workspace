@@ -15,7 +15,8 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const versionPattern = /^(\d+\.\d+\.\d+)(?:\.previous)?$/;
-const readPackage = (root, app) =>
+const app = "workspace";
+const readPackage = (root) =>
   JSON.parse(readFileSync(join(root, "apps", app, "package.json"), "utf8"));
 
 function point(link, target) {
@@ -28,9 +29,7 @@ function point(link, target) {
   }
 }
 
-export function release(action, app, directory, repo) {
-  if (!["planner", "knowledge", "workspace"].includes(app))
-    throw Error("Unknown application");
+export function release(action, directory, repo) {
   if (process.getuid?.() === 0)
     throw Error("Run release preparation without root privileges");
   const root = realpathSync(directory);
@@ -39,8 +38,8 @@ export function release(action, app, directory, repo) {
   const pending = join(root, "pending");
   const active = realpathSync(current);
   const releases = dirname(active);
-  const prefix = app === "knowledge" ? "knowledge-" : "workspace-";
-  const pkg = readPackage(repo, app);
+  const prefix = "workspace-";
+  const pkg = readPackage(repo);
   const archives = join(repo, "apps", app, "release");
   const archivePrefix = app + "-service-";
 
@@ -50,7 +49,7 @@ export function release(action, app, directory, repo) {
     const version = versionPattern.exec(name.slice(prefix.length))?.[1];
     if (!version || !existsSync(join(path, "apps", app, "package.json")))
       return;
-    const installed = readPackage(path, app);
+    const installed = readPackage(path);
     if (installed.name === pkg.name && installed.version === version)
       return version;
   }
@@ -133,20 +132,19 @@ export function release(action, app, directory, repo) {
 }
 
 if (import.meta.main) {
-  const [action, app, directory, ...extra] = process.argv.slice(2);
+  const [action, directory, ...extra] = process.argv.slice(2);
   if (
     !["switch", "preview", "accept", "revert"].includes(action) ||
     !directory ||
     extra.length
   ) {
     console.log(
-      "npm run release -- <switch|preview|accept|revert> <planner|knowledge|workspace> <服务根目录>",
+      "npm run release -- <switch|preview|accept|revert> <服务根目录>",
     );
     if (action !== "--help") process.exitCode = 1;
   } else {
     release(
       action,
-      app,
       resolve(directory),
       fileURLToPath(new URL("../", import.meta.url)),
     );

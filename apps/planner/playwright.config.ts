@@ -23,7 +23,6 @@ export default defineConfig({
     },
     {
       name: "chromium-mobile",
-      testIgnore: "**/pwa.spec.ts",
       use: { ...devices["Pixel 7"] },
     },
   ],

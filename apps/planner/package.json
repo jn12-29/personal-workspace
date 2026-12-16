@@ -7,22 +7,12 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "dev": "node server/cli.js dev",
-    "build": "vite build && npm run pack:cli",
-    "start": "node server/cli.js serve",
-    "agent": "node --disable-warning=ExperimentalWarning server/agent-cli.ts",
-    "backup": "node server/cli.js backup",
-    "restore": "node server/cli.js restore",
+    "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-concurrency=1 tests/*.test.ts",
     "test:e2e": "node tests/e2e-run.ts",
-    "export": "node server/cli.js export",
-    "doctor": "node server/cli.js doctor",
-    "check:update": "node scripts/check-update.mjs",
     "lint": "eslint shared server web tests playwright.config.ts",
-    "format": "prettier --write shared server web tests playwright.config.ts eslint.config.js vite.config.js",
-    "pack:cli": "node scripts/pack-cli.mjs",
-    "pack:service": "node ../../scripts/pack-service.mjs planner"
+    "format": "prettier --write shared server web tests playwright.config.ts eslint.config.js vite.config.js"
   },
   "dependencies": {
     "express": "^5.3.0",

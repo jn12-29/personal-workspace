@@ -18,7 +18,9 @@ import { plannerTestEnv, temporary } from "./helpers.ts";
 import { certificate } from "./tls.ts";
 
 const run = promisify(execFile);
-const cli = fileURLToPath(new URL("../cli/planner.js", import.meta.url));
+const cli = fileURLToPath(
+  new URL("../../workspace/cli/workspace.js", import.meta.url),
+);
 
 test("CLI presets share one HTTPS request path and never forward or report credentials", async (t) => {
   const storage = await temporary();
@@ -60,7 +62,7 @@ test("CLI presets share one HTTPS request path and never forward or report crede
           JSON.stringify(
             req.url === "/api/agent/describe"
               ? {
-                  product: "Personal Planner",
+                  product: "Personal Workspace",
                   mode: "production",
                   version: "current",
                 }
@@ -88,8 +90,8 @@ test("CLI presets share one HTTPS request path and never forward or report crede
     {
       type: "cloudflare",
       env: {
-        PLANNER_CF_CLIENT_ID: "fixture-id",
-        PLANNER_CF_CLIENT_SECRET: "fixture-secret",
+        WORKSPACE_CF_CLIENT_ID: "fixture-id",
+        WORKSPACE_CF_CLIENT_SECRET: "fixture-secret",
       },
       headers: {
         "cf-access-client-id": "fixture-id",
@@ -98,14 +100,14 @@ test("CLI presets share one HTTPS request path and never forward or report crede
     },
     {
       type: "bearer",
-      env: { PLANNER_BEARER_TOKEN: "fixture-token" },
+      env: { WORKSPACE_BEARER_TOKEN: "fixture-token" },
       headers: { authorization: "Bearer fixture-token" },
     },
     {
       type: "basic",
       env: {
-        PLANNER_BASIC_USERNAME: "fixture-user",
-        PLANNER_BASIC_PASSWORD: "fixture-password",
+        WORKSPACE_BASIC_USERNAME: "fixture-user",
+        WORKSPACE_BASIC_PASSWORD: "fixture-password",
       },
       headers: {
         authorization:
@@ -116,7 +118,7 @@ test("CLI presets share one HTTPS request path and never forward or report crede
     {
       type: "custom",
       env: {
-        PLANNER_AUTH_HEADERS:
+        WORKSPACE_AUTH_HEADERS:
           '{"X-Lab-Key":"fixture-key","Cookie":"fixture-cookie"}',
       },
       headers: { "x-lab-key": "fixture-key", cookie: "fixture-cookie" },
@@ -126,9 +128,9 @@ test("CLI presets share one HTTPS request path and never forward or report crede
     const result = await run(process.execPath, [cli, "doctor"], {
       env: {
         ...baseEnv,
-        PLANNER_SERVER: origin,
-        PLANNER_AUTH_ORIGIN: origin + "/",
-        PLANNER_AUTH_TYPE: type,
+        WORKSPACE_SERVER: origin,
+        WORKSPACE_AUTH_ORIGIN: origin + "/",
+        WORKSPACE_AUTH_TYPE: type,
         ...env,
       },
     });
@@ -140,8 +142,12 @@ test("CLI presets share one HTTPS request path and never forward or report crede
       active: true,
     });
     assert.deepEqual(
-      calls.slice(-2).map(({ path }) => path),
-      ["/api/agent/describe", "/api/agent/workspace?limit=1"],
+      calls.slice(-3).map(({ path }) => path),
+      [
+        "/api/agent/describe",
+        "/api/agent/planner/workspace?limit=1",
+        "/api/agent/knowledge/workspace?limit=1",
+      ],
     );
     for (const [name, value] of Object.entries(headers)) {
       assert.equal(calls.at(-2)?.headers[name], value);
@@ -152,19 +158,21 @@ test("CLI presets share one HTTPS request path and never forward or report crede
 
   const bearer = {
     ...baseEnv,
-    PLANNER_SERVER: origin,
-    PLANNER_AUTH_ORIGIN: origin,
-    PLANNER_AUTH_TYPE: "bearer",
-    PLANNER_BEARER_TOKEN: "fixture-token",
+    WORKSPACE_SERVER: origin,
+    WORKSPACE_AUTH_ORIGIN: origin,
+    WORKSPACE_AUTH_TYPE: "bearer",
+    WORKSPACE_BEARER_TOKEN: "fixture-token",
   };
-  await run(process.execPath, [cli, "item", "add", "Fixture"], { env: bearer });
+  await run(process.execPath, [cli, "planner", "item", "add", "Fixture"], {
+    env: bearer,
+  });
   const write = calls.at(-1)!;
-  assert.equal(write.path, "/api/agent/apply");
+  assert.equal(write.path, "/api/agent/planner/apply");
   assert.equal(write.method, "POST");
   assert.equal(write.headers.origin, origin);
   assert.equal(write.headers["content-type"], "application/json");
   assert.equal(write.headers.authorization, "Bearer fixture-token");
-  const file = join(storage.directory, "personal-planner", "cli.json");
+  const file = join(storage.directory, "personal-workspace", "cli.json");
   const saved = JSON.parse(await readFile(file, "utf8"));
   assert.ok(saved.clientId);
   assert.ok(!saved.auth);
@@ -244,17 +252,21 @@ test("CLI presets share one HTTPS request path and never forward or report crede
     },
   );
   for (const env of [
-    { ...bearer, PLANNER_AUTH_ORIGIN: cleartext, PLANNER_SERVER: cleartext },
-    { ...bearer, PLANNER_AUTH_ORIGIN: "" },
     {
       ...bearer,
-      PLANNER_AUTH_TYPE: "custom",
-      PLANNER_AUTH_HEADERS: '{"HOST":"fixture-key"}',
+      WORKSPACE_AUTH_ORIGIN: cleartext,
+      WORKSPACE_SERVER: cleartext,
+    },
+    { ...bearer, WORKSPACE_AUTH_ORIGIN: "" },
+    {
+      ...bearer,
+      WORKSPACE_AUTH_TYPE: "custom",
+      WORKSPACE_AUTH_HEADERS: '{"HOST":"fixture-key"}',
     },
     {
       ...bearer,
-      PLANNER_AUTH_TYPE: "custom",
-      PLANNER_AUTH_HEADERS: '{"X-Lab-Key":"fixture-key\\nInjected:"}',
+      WORKSPACE_AUTH_TYPE: "custom",
+      WORKSPACE_AUTH_HEADERS: '{"X-Lab-Key":"fixture-key\\nInjected:"}',
     },
   ]) {
     await assert.rejects(
@@ -357,7 +369,7 @@ test(
         JSON.stringify(
           req.url === "/api/agent/describe"
             ? {
-                product: "Personal Planner",
+                product: "Personal Workspace",
                 mode: "production",
                 version: "current",
               }
@@ -384,7 +396,7 @@ test(
     }
     const local = await bind(direct, "http");
     const origin = await bind(protectedServer, "https");
-    const file = join(storage.directory, "personal-planner", "cli.json");
+    const file = join(storage.directory, "personal-workspace", "cli.json");
 
     const localSetup = await terminal(
       env,
@@ -486,10 +498,10 @@ test(
     const jobEnv = {
       ...env,
       XDG_CONFIG_HOME: jobConfig,
-      PLANNER_AUTH_ORIGIN: origin,
-      PLANNER_AUTH_TYPE: "cloudflare",
-      PLANNER_CF_CLIENT_ID: "hidden-id",
-      PLANNER_CF_CLIENT_SECRET: nextKey,
+      WORKSPACE_AUTH_ORIGIN: origin,
+      WORKSPACE_AUTH_TYPE: "cloudflare",
+      WORKSPACE_CF_CLIENT_ID: "hidden-id",
+      WORKSPACE_CF_CLIENT_SECRET: nextKey,
     };
     const unattended = await run(process.execPath, [cli, "doctor"], {
       env: jobEnv,
@@ -497,7 +509,7 @@ test(
     assert.equal(JSON.parse(unattended.stdout).auth.source, "environment");
     await run(process.execPath, [cli, "config"], { env: jobEnv });
     const job = JSON.parse(
-      await readFile(join(jobConfig, "personal-planner", "cli.json"), "utf8"),
+      await readFile(join(jobConfig, "personal-workspace", "cli.json"), "utf8"),
     );
     assert.equal(job.server, origin);
     assert.equal(job.auth, undefined);

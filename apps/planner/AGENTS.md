@@ -1,10 +1,10 @@
-# Personal Planner
+# Workspace 规划
 
 - 以 [产品规格](design/PRODUCT_SPEC.md) 为行为与验收依据。
 - 文档描述当前行为，原位修订过时内容，只补充读者使用、维护或验收所需的信息。README 面向使用者，AGENTS.md 只保留新会话需要的项目约定。
-- `web/` 负责界面和离线队列，`shared/` 定义命令与类型，`server/` 负责访问控制与事务，`cli/` 是独立客户端。代码、注释和标识符使用英文。
-- 操作规划数据用 `planner --help` 查命令。可用 `planner overview` 快速了解当前安排。送审前用 `planner search 关键词 --scope pending` 或 `planner changes show` 核对已有建议。获得授权后，用 `changes load` 追加批次，用 `changes edit/withdraw` 增量处理已有内容。 [Agent 接入](docs/AGENT_GUIDE.md)
-- 开发和测试使用隔离数据。生产配置、数据库和快照保存在仓库外。更新生产前创建快照，切换后验证原地址。用户要求正式部署时，同步更新 Git 仓库、本机 CLI 和同版本 GitHub Release。生产验证通过后直接发布，无需另行确认。仓库可见性变更单独授权。 [运维](docs/OPERATIONS.md)
+- `web/` 负责界面和离线队列，`shared/` 定义命令与类型，`server/` 负责访问控制与事务，`apps/workspace/cli/` 提供统一命令。代码、注释和标识符使用英文。
+- 操作规划数据用 `workspace planner --help` 查命令。可用 `workspace planner overview` 快速了解当前安排。送审前用 `workspace planner search 关键词 --scope pending` 或 `workspace planner changes show` 核对已有建议。获得授权后，用 `changes load` 追加批次，用 `changes edit/withdraw` 增量处理已有内容。 [Agent 接入](../workspace/docs/AGENT_GUIDE.md)
+- 开发和测试使用隔离数据。生产配置、数据库和快照保存在仓库外。更新生产前创建快照，切换后验证原地址。用户要求正式部署时，同步更新 Git 仓库、本机 CLI 和同版本 GitHub Release。生产验证通过后直接发布，无需另行确认。仓库可见性变更单独授权。 [运维](../../docs/OPERATIONS.md)
 - 用 `npm ci` 安装依赖。改动后运行 `npm run typecheck`、`npm run lint` 和 `npm test`，浏览器变更运行 `npm run test:e2e`。记录实测结果。 [贡献指南](CONTRIBUTING.md) · [验收](docs/ACCEPTANCE.md)
 - 每次修改项目后，在交付前运行 `npm run check:update`，核对版本、远端提交、本机 CLI、部署、备份、Release 及相关文档。检查文档中的命令、配置和行为是否与本轮改动一致，按任务授权处理待更新项，并报告实际测试结果或未确认的状态。
 
@@ -17,6 +17,6 @@
 
 ## 用 Computer Use 验证页面
 
-- 用 `mcp__cua_repl` 打开开发或隔离试用地址。默认开发地址为 `http://127.0.0.1:5174/`。使用测试数据实际操作，再检查渲染。
+- 用 `mcp__cua_repl` 打开开发或隔离试用地址。默认开发地址为 工作区开发服务输出的地址。使用测试数据实际操作，再检查渲染。
 - 如果专用浏览器连接报 `The browser access host is unavailable`，用 `let app = await cua.getApp('com.microsoft.edgemac')` 连接 Edge 的原生窗口。使用已打开的项目标签页，或在新标签页访问上述地址。若弹出 macOS 或 Codex 授权提示，由用户确认。
 - 用 `await app.getAXState()` 检查页面文字与控件，用 `await app.getScreenshot()` 查看实际渲染并检查布局、间距和裁切。

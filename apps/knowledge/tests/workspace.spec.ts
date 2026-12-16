@@ -55,10 +55,10 @@ test("Write Markdown, add an attribute, select a review, publish a version and w
   if (mobile) await page.getByRole("button", { name: "关闭面板" }).click();
   else await page.getByRole("button", { name: "属性关系与历史" }).click();
   const w = await (
-    await page.request.get(s.origin + "/api/agent/workspace")
+    await page.request.get(s.origin + "/api/agent/knowledge/workspace")
   ).json();
   const candidate = randomUUID();
-  await page.request.post(s.origin + "/api/agent/apply", {
+  await page.request.post(s.origin + "/api/agent/knowledge/apply", {
     headers: { Origin: s.origin },
     data: {
       epoch: w.epoch,
@@ -137,10 +137,10 @@ test("Organize a clone, publish an explicit topic and download its selected atta
   context,
 }, info) => {
   const w = await (
-    await page.request.get(s.origin + "/api/agent/workspace")
+    await page.request.get(s.origin + "/api/agent/knowledge/workspace")
   ).json();
   const [a, b, n] = Array.from({ length: 3 }, () => randomUUID());
-  await page.request.post(s.origin + "/api/agent/apply", {
+  await page.request.post(s.origin + "/api/agent/knowledge/apply", {
     headers: { Origin: s.origin },
     data: {
       epoch: w.epoch,
@@ -215,49 +215,6 @@ test("Organize a clone, publish an explicit topic and download its selected atta
   await expect(reader.getByRole("link", { name: "收藏夹" })).toHaveCount(0);
 });
 
-test("Settings open as a page, edit Agent documents and return to the library", async ({
-  s,
-  page,
-}, info) => {
-  await page.goto(s.origin);
-  if (info.project.name === "mobile")
-    await page.getByRole("button", { name: "打开导航" }).tap();
-  await page.getByRole("button", { name: "设置", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "知识库设置" })).toBeVisible();
-  await page.reload();
-  await expect(page.getByLabel("CLI 连接命令")).toHaveValue(
-    "knowledge config --server " + s.origin,
-  );
-  await page.screenshot({ path: info.outputPath("settings.png") });
-  await page.getByRole("button", { name: "深色" }).click();
-  await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(page.getByLabel("CLI 连接命令")).toBeVisible();
-  const memory = page.getByRole("button", { name: /MEMORY.md/ });
-  await memory.click();
-  const editor = page.getByLabel("工作区文件内容");
-  await editor.fill("测试偏好");
-  await page.getByRole("button", { name: "保存文件" }).click();
-  await expect(page.getByText("已保存文件")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await memory.click();
-  await expect(editor).toHaveValue("测试偏好");
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "返回知识库" }).click();
-  await page
-    .getByRole("main")
-    .getByRole("button", { name: "新建笔记" })
-    .click();
-  await page.getByLabel("笔记标题").fill("深色编辑");
-  await page.getByRole("button", { name: "创建并编辑" }).click();
-  await page.locator(".cm-content").fill("## 研究日志");
-  await expect(page.locator(".cm-editor")).toHaveCSS(
-    "background-color",
-    "rgb(30, 34, 32)",
-  );
-  await page.screenshot({ path: info.outputPath("dark-editor.png") });
-});
-
 test("A typing burst preserves the latest draft and saving blocks conflicting edits", async ({
   s,
   page,
@@ -307,7 +264,7 @@ test("A typing burst preserves the latest draft and saving blocks conflicting ed
     release = resolve;
   });
   await page.route(
-    "**/api/agent/apply",
+    "**/api/agent/knowledge/apply",
     async (route) => {
       await gate;
       await route.fulfill({ status: 503 });
@@ -343,7 +300,7 @@ test("Search waits for composition and ignores cleared results", async ({
   const queries: string[] = [];
   page.on("request", (r) => {
     const url = new URL(r.url());
-    if (url.pathname === "/api/agent/search")
+    if (url.pathname === "/api/agent/knowledge/search")
       queries.push(url.searchParams.get("q")!);
   });
   await page.goto(s.origin);
@@ -365,7 +322,7 @@ test("Retry a failed refresh without submitting a second edit", async ({
   s,
 }) => {
   await page.route(
-    "**/api/agent/workspace",
+    "**/api/agent/knowledge/workspace",
     (r) => r.fulfill({ status: 503 }),
     { times: 1 },
   );
@@ -383,7 +340,7 @@ test("Retry a failed refresh without submitting a second edit", async ({
   await expect(editor).toBeFocused();
   await editor.fill("已提交的正文");
   await page.route(
-    "**/api/agent/context?*",
+    "**/api/agent/knowledge/context?*",
     (r) => r.fulfill({ status: 503 }),
     { times: 1 },
   );

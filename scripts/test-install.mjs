@@ -13,7 +13,8 @@ async function port() {
   await new Promise((r) => s.close(r));
   return value;
 }
-async function verify(app) {
+async function verify() {
+  const app = "workspace";
   const root = await mkdtemp(join(tmpdir(), app + "-install-")),
     services = [];
   const pkg = JSON.parse(await readFile("apps/" + app + "/package.json"));
@@ -28,9 +29,13 @@ async function verify(app) {
   const env = {
     ...process.env,
     XDG_CONFIG_HOME: join(root, "client"),
-    KNOWLEDGE_HOME: join(root, "knowledge"),
+    WORKSPACE_HOME: join(root, "workspace"),
+    WORKSPACE_PORT: String(privatePort),
+    KNOWLEDGE_PUBLIC_DIR: join(root, "published"),
+    WORKSPACE_BACKUPS: join(root, "backups"),
     KNOWLEDGE_PUBLIC_PORT: String(readerPort),
   };
+  delete env.WORKSPACE_NETWORK;
   const run = (file, args, cwd = source) =>
     execFileSync(file, args, {
       cwd,
@@ -66,105 +71,47 @@ async function verify(app) {
       join(release, app + "-service-" + pkg.version + ".tar.gz"),
     ]);
     run("npm", ["ci", "--prefer-offline", "--omit=dev", "-w", "apps/" + app]);
-    if (app === "workspace") {
-      env.WORKSPACE_HOME = join(root, "workspace");
-      env.WORKSPACE_PORT = String(privatePort);
-      await start(["server/main.ts"], base);
-      assert.match(
-        await (await fetch(base)).text(),
-        /<title>Workspace<\/title>/,
-      );
-      for (const module of ["planner", "knowledge"]) {
-        const address = base + (module === "knowledge" ? "/knowledge" : "");
-        run("npm", [
-          "install",
-          "-g",
-          "--prefix",
-          prefix,
-          join(source, "apps", module, "release", module + "-cli.tgz"),
-        ]);
-        const cli = join(prefix, "bin", module);
-        run(cli, ["config", "--server", address]);
-        assert.ok(JSON.parse(run(cli, ["doctor", "--json"])).serverVersion);
-        if (module === "knowledge")
-          assert.equal(
-            JSON.parse(run(cli, ["capture", "统一安装", "--json"])).notes[0]
-              .title,
-            "统一安装",
-          );
-      }
-      run("npm", ["run", "agent", "-w", "apps/workspace", "--", "describe"]);
-      await start(["server/reader.ts"], reader);
-      assert.equal((await fetch(reader + "/api/agent/describe")).status, 404);
-      console.log(
-        "workspace " +
-          pkg.version +
-          " · integrated server and both CLIs verified",
-      );
-      return;
-    }
-    run("npm", [
-      "install",
-      "-g",
-      "--prefix",
-      prefix,
-      join(source, "apps", app, "release", app + "-cli.tgz"),
-    ]);
-    const cli = join(prefix, "bin", app),
-      config = join(root, "production.yaml");
-    assert.equal(run(cli, ["--version"]).trim(), pkg.version);
+    await start(["server/main.ts"], base);
+    assert.match(await (await fetch(base)).text(), /<title>Workspace<\/title>/);
+    const archive = join(root, "workspace-cli.tgz");
     await writeFile(
-      config,
+      archive,
+      Buffer.from(await (await fetch(base + "/install/cli.tgz")).arrayBuffer()),
+    );
+    run("npm", ["install", "-g", "--prefix", prefix, archive]);
+    const cli = join(prefix, "bin", "workspace");
+    assert.equal(run(cli, ["--version"]).trim(), pkg.version);
+    run(cli, ["config", "--server", base]);
+    const doctor = JSON.parse(run(cli, ["doctor", "--json"]));
+    assert.equal(doctor.serverVersion, pkg.version);
+    assert.deepEqual(Object.keys(doctor.modules), ["planner", "knowledge"]);
+    assert.ok((await fetch(base + "/install/agent-guide")).ok);
+    run(cli, ["planner", "item", "add", "安装测试"]);
+    assert.equal(
+      JSON.parse(run(cli, ["planner", "list"])).items[0].title,
+      "安装测试",
+    );
+    const note = JSON.parse(
+      run(cli, ["knowledge", "capture", "安装验收", "--json"]),
+    ).notes[0];
+    const file = join(root, "publish.json");
+    await writeFile(
+      file,
       JSON.stringify({
-        server: {
-          bind: host,
-          port: privatePort,
-          allowedIps: [host],
-          hostnames: ["localhost"],
-        },
-        storage: {
-          dataDir: join(root, "private"),
-          backupDir: join(root, "backups"),
-        },
+        kind: "article",
+        id: note.id,
+        title: note.title,
+        members: [{ id: note.id }],
       }),
     );
-    await start(
-      [app === "planner" ? "server/cli.js" : "server/main.ts", "serve", config],
-      base,
-    );
-    run(cli, ["config", "--server", base]);
+    run(cli, ["knowledge", "publish", "update", "--file", file]);
+    await start(["server/reader.ts"], reader);
     assert.equal(
-      JSON.parse(run(cli, ["doctor", "--json"])).serverVersion,
-      pkg.version,
+      (await (await fetch(reader + "/read/n/" + note.id)).json()).title,
+      note.title,
     );
-    assert.ok((await fetch(base + "/install/cli.tgz")).ok);
-    if (app === "knowledge") {
-      const note = JSON.parse(run(cli, ["capture", "安装验收", "--json"]))
-        .notes[0];
-      const file = join(root, "publish.json");
-      await writeFile(
-        file,
-        JSON.stringify({
-          kind: "article",
-          id: note.id,
-          title: note.title,
-          members: [{ id: note.id }],
-        }),
-      );
-      run(cli, ["publish", "update", "--file", file]);
-      await start(["server/reader.ts"], reader);
-      assert.equal(
-        (await (await fetch(reader + "/read/n/" + note.id)).json()).title,
-        note.title,
-      );
-      assert.equal((await fetch(reader + "/api/agent/describe")).status, 404);
-    }
-    console.log(
-      app +
-        " " +
-        pkg.version +
-        " · standalone service, CLI configuration and HTTP verified",
-    );
+    assert.equal((await fetch(reader + "/api/agent/describe")).status, 404);
+    console.log("Workspace", pkg.version, "· service, CLI and reader verified");
   } finally {
     for (const s of services.reverse())
       if (s.exitCode === null && !s.signalCode) {
@@ -175,7 +122,4 @@ async function verify(app) {
     await rm(root, { recursive: true, force: true });
   }
 }
-for (const name of process.argv.slice(2).length
-  ? process.argv.slice(2)
-  : ["planner", "knowledge", "workspace"])
-  await verify(name);
+await verify();

@@ -8,20 +8,11 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "build": "vite build && vite build --mode reader && npm run pack:cli",
-    "start": "node server/main.ts serve",
-    "dev": "npm run build && KNOWLEDGE_ENV=development node server/main.ts serve",
-    "public": "node server/reader.ts",
-    "backup": "node server/main.ts backup",
-    "restore": "node server/main.ts restore",
+    "build": "vite build && vite build --mode reader",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint shared server web reader cli tests",
+    "lint": "eslint shared server web reader tests",
     "test": "node --test tests/*.test.ts",
-    "test:e2e": "playwright test",
-    "pack:cli": "node ../../scripts/pack-knowledge.mjs",
-    "pack:service": "node ../../scripts/pack-service.mjs knowledge",
-    "public:dev": "KNOWLEDGE_ENV=development node server/reader.ts",
-    "check:update": "node server/check-update.ts"
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@codemirror/lang-markdown": "^6.3.0",

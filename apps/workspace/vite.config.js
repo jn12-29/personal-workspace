@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import { fileURLToPath } from "node:url";
 export default defineConfig({
   root: fileURLToPath(new URL("./web/", import.meta.url)),
+  appType: "mpa",
   define: { "import.meta.env.VITE_WORKSPACE": "true" },
   build: {
     outDir: "../dist",

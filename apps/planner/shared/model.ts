@@ -1,6 +1,6 @@
 import type { PlannerRecord, recordEditable } from "./records.ts";
 
-export const productName = "Personal Planner";
+export const productName = "Workspace · 规划";
 export const attentions = ["inbox", "pinned", "none"] as const;
 export const lifecycles = ["open", "waiting", "done", "cancelled"] as const;
 export const dateFields = ["plannedDate", "dueDate", "followupDate"] as const;

@@ -10,7 +10,7 @@ import {
   type Page,
 } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { serve } from "../server/http.js";
+import { serve } from "./http.js";
 import { openDatabase } from "../server/db.ts";
 import {
   agentRequest,
@@ -38,21 +38,11 @@ const test = base.extend<{
       seed(db, 5_000, 1_000, 10_000);
       db.close();
     }
-    const server = await serve(
-      {
-        ...storage,
-        bind: "127.0.0.1",
-        port,
-        allowedIps: ["127.0.0.1"],
-        hostnames: [],
-        agentEnabled,
-      },
-      {
-        autoBackup: false,
-        signals: false,
-        assetDir: process.env.PLANNER_TEST_ASSETS,
-      },
-    );
+    const server = await serve(storage, {
+      port,
+      agentEnabled,
+      assetDir: process.env.PLANNER_TEST_ASSETS,
+    });
     try {
       await use({ origin: server.origin, dataDir: storage.dataDir });
     } finally {
@@ -927,15 +917,6 @@ test("visual evidence — isolated workspace rendered in light, dark and details
   fixture.db.close();
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   await ready(page, host.origin);
-  await expect(page).toHaveTitle("Personal Planner");
-  const brand = page.locator(".brand");
-  if (await brand.isVisible())
-    await expect(brand).toHaveAccessibleName("Personal Planner");
-  expect(
-    await (
-      await page.request.get(host.origin + "/manifest.webmanifest")
-    ).json(),
-  ).toMatchObject({ name: "Personal Planner", short_name: "Personal Planner" });
   await expect(row(page, "校对发布清单")).toBeVisible();
   const screenshot = async (name: string) => {
     await page.evaluate(
@@ -977,7 +958,7 @@ test("visual evidence — isolated workspace rendered in light, dark and details
     page.getByRole("button", { name: "设置", exact: true }),
   );
   await expect(
-    page.locator(".settings").getByText(/Personal Planner/),
+    page.locator(".settings").getByText(/Personal Workspace/),
   ).toBeVisible();
 });
 
@@ -994,7 +975,9 @@ test("agent documents — settings edit persists and protects a newer version", 
       .filter({ visible: true }),
   );
   const command = page.getByRole("textbox", { name: "CLI 连接命令" });
-  await expect(command).toHaveValue(`planner config --server "${host.origin}"`);
+  await expect(command).toHaveValue(
+    `workspace config --server "${host.origin}"`,
+  );
   await page.evaluate(() =>
     Object.defineProperty(navigator, "clipboard", { value: undefined }),
   );
@@ -1012,8 +995,8 @@ test("agent documents — settings edit persists and protects a newer version", 
   await activate(page.getByRole("button", { name: "MEMORY.md", exact: true }));
   const memory = page.getByRole("dialog", { name: "MEMORY.md" });
   const memo = memory.getByRole("textbox", { name: "MEMORY.md 正文" });
-  await expect(memo).toHaveValue(/Personal Planner 备忘录/);
-  const path = host.origin + "/api/agent/documents/MEMORY.md";
+  await expect(memo).toHaveValue(/Workspace 规划备忘录/);
+  const path = host.origin + "/api/agent/planner/documents/MEMORY.md";
   const current = await (await page.request.get(path)).json();
   const otherEdit = await page.request.post(path, {
     headers: { Origin: host.origin },
@@ -2004,35 +1987,38 @@ test("A12 — month agenda follows the visible month and date edits", async ({
   const snapshot = await (
     await page.request.get(host.origin + "/api/bootstrap")
   ).json();
-  const response = await page.request.post(host.origin + "/api/agent/apply", {
-    headers: { Origin: host.origin },
-    data: {
-      clientId: randomUUID(),
-      commandId: randomUUID(),
-      epoch: snapshot.epoch,
-      baseRevision: snapshot.revision,
-      payload: {
-        kind: "agentBatch",
-        summary: "Prepare month agenda fixtures",
-        actions: [
-          ["月初计划", day, day],
-          ["月中计划", later, null],
-          ["下月计划", next, null],
-        ].flatMap(([title, plannedDate, dueDate]) => {
-          const id = randomUUID();
-          return [
-            { kind: "create", id, title },
-            {
-              kind: "update",
-              id,
-              fields: { plannedDate, dueDate },
-              base: { plannedDate: null, dueDate: null },
-            },
-          ];
-        }),
+  const response = await page.request.post(
+    host.origin + "/api/agent/planner/apply",
+    {
+      headers: { Origin: host.origin },
+      data: {
+        clientId: randomUUID(),
+        commandId: randomUUID(),
+        epoch: snapshot.epoch,
+        baseRevision: snapshot.revision,
+        payload: {
+          kind: "agentBatch",
+          summary: "Prepare month agenda fixtures",
+          actions: [
+            ["月初计划", day, day],
+            ["月中计划", later, null],
+            ["下月计划", next, null],
+          ].flatMap(([title, plannedDate, dueDate]) => {
+            const id = randomUUID();
+            return [
+              { kind: "create", id, title },
+              {
+                kind: "update",
+                id,
+                fields: { plannedDate, dueDate },
+                base: { plannedDate: null, dueDate: null },
+              },
+            ];
+          }),
+        },
       },
     },
-  });
+  );
   expect(response.ok(), await response.text()).toBeTruthy();
   await page.reload();
   await activateControl(nav(page, "日程"));
@@ -2176,7 +2162,15 @@ test("T12 T22–T26 — CLI loads a file and web edits, selects, applies and und
   const run = promisify(execFile);
   const release = testInfo.outputPath("candidate");
   const prefix = testInfo.outputPath("installed");
-  await run("npm", ["run", "--silent", "pack:cli", "--", release]);
+  await run("npm", [
+    "run",
+    "--silent",
+    "-w",
+    "personal-workspace-server",
+    "pack:cli",
+    "--",
+    release,
+  ]);
   await run("npm", [
     "install",
     "-g",
@@ -2185,13 +2179,14 @@ test("T12 T22–T26 — CLI loads a file and web edits, selects, applies and und
     "--no-fund",
     "--prefix",
     prefix,
-    join(release, "planner-cli.tgz"),
+    join(release, "workspace-cli.tgz"),
   ]);
   const { stdout } = await run(
-    join(prefix, "bin", "planner"),
+    join(prefix, "bin", "workspace"),
     [
       "--server",
       host.origin,
+      "planner",
       "changes",
       "load",
       pathname,
@@ -2276,7 +2271,9 @@ test("T12 T22–T26 — CLI loads a file and web edits, selects, applies and und
   expect((await start()).revision).toBe(before.revision);
   const view = async () =>
     (
-      await page.request.get(host.origin + "/api/agent/changes/" + file.id)
+      await page.request.get(
+        host.origin + "/api/agent/planner/changes/" + file.id,
+      )
     ).json();
   await expect
     .poll(async () => (await view()).groups[0].final[0].title)
@@ -2374,46 +2371,49 @@ test("T19 T20 — timeline dates, field-specific editing and undated items", asy
   const further = { id: randomUUID(), title: "跨年安排" };
   const pending = { id: randomUUID(), title: "不设日期的置顶事项" };
   const futureDay = addDays(today, 40);
-  const updated = await page.request.post(host.origin + "/api/agent/apply", {
-    headers: { Origin: host.origin },
-    data: {
-      clientId: randomUUID(),
-      commandId: randomUUID(),
-      epoch: begin.epoch,
-      baseRevision: begin.revision,
-      payload: {
-        kind: "agentBatch",
-        summary: "Prepare focused timeline fixtures",
-        actions: [
-          { kind: "create", id: project, title: "日程项目" },
-          { kind: "move", id, parentId: project },
-          {
-            kind: "update",
-            id,
-            fields: { plannedDate: today, dueDate: today },
-            base: { plannedDate: null, dueDate: null },
-          },
-          ...dated.flatMap(({ id, title }) => [
-            { kind: "create", id, title, parentId: project },
+  const updated = await page.request.post(
+    host.origin + "/api/agent/planner/apply",
+    {
+      headers: { Origin: host.origin },
+      data: {
+        clientId: randomUUID(),
+        commandId: randomUUID(),
+        epoch: begin.epoch,
+        baseRevision: begin.revision,
+        payload: {
+          kind: "agentBatch",
+          summary: "Prepare focused timeline fixtures",
+          actions: [
+            { kind: "create", id: project, title: "日程项目" },
+            { kind: "move", id, parentId: project },
             {
               kind: "update",
               id,
-              fields: { plannedDate: today },
-              base: { plannedDate: null },
+              fields: { plannedDate: today, dueDate: today },
+              base: { plannedDate: null, dueDate: null },
             },
-          ]),
-          { kind: "create", ...further, attention: "pinned" },
-          {
-            kind: "update",
-            id: further.id,
-            fields: { dueDate: futureDay },
-            base: { dueDate: null },
-          },
-          { kind: "create", ...pending, attention: "pinned" },
-        ],
+            ...dated.flatMap(({ id, title }) => [
+              { kind: "create", id, title, parentId: project },
+              {
+                kind: "update",
+                id,
+                fields: { plannedDate: today },
+                base: { plannedDate: null },
+              },
+            ]),
+            { kind: "create", ...further, attention: "pinned" },
+            {
+              kind: "update",
+              id: further.id,
+              fields: { dueDate: futureDay },
+              base: { dueDate: null },
+            },
+            { kind: "create", ...pending, attention: "pinned" },
+          ],
+        },
       },
     },
-  });
+  );
   expect(updated.ok()).toBeTruthy();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await activateControl(nav(page, "日程"));
@@ -2662,7 +2662,7 @@ for (const [latency, interrupted] of [
   }, info) => {
     page.setDefaultTimeout(9000);
     await ready(page, host.origin);
-    const path = "/api/agent/changes/";
+    const path = "/api/agent/planner/changes/";
     const json = async (uri: string) =>
       (await page.request.get(host.origin + uri)).json();
     const post = (uri: string, data: object) =>
@@ -2683,7 +2683,7 @@ for (const [latency, interrupted] of [
       oldRoot = randomUUID(),
       newRoot = randomUUID(),
       removed = randomUUID();
-    const setup = await post("/api/agent/apply", {
+    const setup = await post("/api/agent/planner/apply", {
       clientId,
       commandId: randomUUID(),
       epoch,
@@ -2966,7 +2966,7 @@ test("Release — same-field conflict can be explicitly rebased in review", asyn
   host,
 }) => {
   await ready(page, host.origin);
-  const base = "/api/agent/changes/";
+  const base = "/api/agent/planner/changes/";
   const boot = async () =>
     (await page.request.get(host.origin + "/api/bootstrap")).json();
   const post = (uri: string, data: object) =>
@@ -3043,7 +3043,7 @@ test("shared review groups a pending project across devices and keeps a later ba
   host,
 }, info) => {
   await ready(page, host.origin);
-  const base = host.origin + "/api/agent/changes";
+  const base = host.origin + "/api/agent/planner/changes";
   const load = async (intent: object) => {
     const { epoch, revision, reviewRevision } = await (
       await page.request.get(base)
@@ -3128,7 +3128,7 @@ test("shared review groups a pending project across devices and keeps a later ba
   expect(remaining.draft.selected).toEqual([]);
   const item = await (
     await page.request.get(
-      host.origin + "/api/agent/items/" + child.actions[0].id,
+      host.origin + "/api/agent/planner/items/" + child.actions[0].id,
     )
   ).json();
   expect(item.item.parentId).toBe(project.actions[0].id);

@@ -11,14 +11,6 @@ test("Navigate, edit, link and restore work across apps", async ({
     page.getByRole("button", { name, exact: true });
   try {
     await page.goto(s.origin);
-    const origins = await (
-      await page.request.get(s.origin + "/origins")
-    ).json();
-    for (const url of [origins.planner, origins.knowledge]) {
-      expect((await page.request.get(url + "/api/agent/describe")).ok()).toBe(
-        true,
-      );
-    }
     await expect(page.locator(".task")).toContainText("研究计划");
     await page.screenshot({ path: info.outputPath("home.png") });
     await button("知识库").click();
@@ -90,7 +82,7 @@ test("Navigate, edit, link and restore work across apps", async ({
   }
 });
 
-test("Workspace preferences and Knowledge settings share the current service addresses", async ({
+test("Workspace preferences and Knowledge settings share one connection", async ({
   page,
 }, info) => {
   const s = await services();
@@ -106,10 +98,9 @@ test("Workspace preferences and Knowledge settings share the current service add
     await expect(
       settings.getByRole("heading", { name: "工作区设置" }),
     ).toBeVisible();
-    await expect(settings.locator(".service-version")).toHaveText([
-      /^v\d/,
-      /^v\d/,
-    ]);
+    await expect(settings.locator(".service-version")).toHaveText(
+      /^v[\d.]+ · 生产环境$/,
+    );
     await page.screenshot({
       path: info.outputPath("preferences.png"),
       scale: "css",
@@ -126,15 +117,13 @@ test("Workspace preferences and Knowledge settings share the current service add
       scale: "css",
       animations: "disabled",
     });
-    await press("Knowledge 设置");
+    await press("知识库设置");
     await expect(
       page.getByRole("heading", { name: "知识库设置" }),
     ).toBeVisible();
     await page.reload();
     await expect(page.getByLabel("CLI 连接命令")).toHaveValue(
-      "knowledge config --server " +
-        (await (await page.request.get(s.origin + "/origins")).json())
-          .knowledge,
+      "workspace config --server " + s.origin,
     );
     await page.screenshot({ path: info.outputPath("knowledge-settings.png") });
     await page.getByRole("button", { name: /overview.md/ }).click();
@@ -145,6 +134,16 @@ test("Workspace preferences and Knowledge settings share the current service add
     );
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    const memory = page.getByRole("button", { name: /MEMORY.md/ });
+    await memory.click();
+    const editor = page.getByLabel("工作区文件内容");
+    await editor.fill("测试偏好");
+    await page.getByRole("button", { name: "保存文件" }).click();
+    await expect(page.getByText("已保存文件")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await memory.click();
+    await expect(editor).toHaveValue("测试偏好");
+    await page.keyboard.press("Escape");
     await press("在工作区设置中调整");
     await expect(showRecords).not.toBeChecked();
     await press("跟随系统");
@@ -157,14 +156,18 @@ test("Workspace preferences and Knowledge settings share the current service add
   }
 });
 
-test("Recover from a failed origin lookup without losing the requested tab", async ({
+test("Recover from a failed service lookup without losing the requested tab", async ({
   page,
 }, info) => {
   const s = await services();
   try {
-    await page.route("**/origins", (route) => route.fulfill({ status: 503 }), {
-      times: 1,
-    });
+    await page.route(
+      "**/api/service",
+      (route) => route.fulfill({ status: 503 }),
+      {
+        times: 1,
+      },
+    );
     await page.goto(s.origin + "/#settings");
     const retry = page.getByRole("button", { name: "重试连接" });
     if (info.project.name === "mobile") await retry.tap();
@@ -375,9 +378,10 @@ test("Development skips the active port and edits a private copy with Vite", asy
     );
     const api = async (base: string, path: string) =>
       (await page.request.get(base + path)).json();
-    expect(await api(origin, "/origins")).toEqual({
-      planner: origin,
-      knowledge: origin + "/knowledge",
+    expect(await api(origin, "/api/service")).toMatchObject({
+      origin,
+      mode: "development",
+      product: "Personal Workspace",
     });
     const copy = await api(origin, "/api/bootstrap");
     expect(copy.mode).toBe("development");
@@ -389,6 +393,7 @@ test("Development skips the active port and edits a private copy with Vite", asy
       (socket) => new URL(socket.url()).host === new URL(origin).host,
     );
     await page.goto(origin);
+    await expect(page.getByText("开发环境", { exact: true })).toBeVisible();
     await ws;
     await expect(page.locator(".task")).toContainText("研究计划");
     await page.getByRole("button", { name: "规划", exact: true }).click();
@@ -400,7 +405,7 @@ test("Development skips the active port and edits a private copy with Vite", asy
     await page.getByLabel("笔记标题").fill("开发副本");
     await page.getByRole("button", { name: "创建并编辑" }).click();
     await expect(page.locator(".cm-content")).toBeVisible();
-    const path = "/knowledge/api/agent/workspace?limit=1";
+    const path = "/api/agent/knowledge/workspace?limit=1";
     expect((await api(origin, path)).revision).toBe(1);
     expect((await api(source.origin, path)).revision).toBe(0);
   } finally {

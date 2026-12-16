@@ -1,8 +1,8 @@
-# Personal Planner 产品规格
+# Workspace 规划 产品规格
 
 Workspace 的项目关联通过 `settings.link` 修改。`target` 包含 project、note、parent 三个 ID，根节点的 parent 为 null。`connected` 为 true 时建立关联，为 false 时解除。关联写入 `project_links`，支持撤销和整库恢复。
 
-Personal Planner 是运行在自己 Mac 上的单用户规划工作台。打开就能看到正在推进的事项，随时记下想法和进展，按需改计划，完成后还能查回。网页和获得授权的外部 Shell Agent 操作同一工作区。Agent 在 Planner 外生成建议，Planner 负责保存、审阅和执行。
+Workspace 规划 是运行在自己 Mac 上的单用户规划工作台。打开就能看到正在推进的事项，随时记下想法和进展，按需改计划，完成后还能查回。网页和获得授权的外部 Shell Agent 操作同一工作区。Agent 在 Planner 外生成建议，Planner 负责保存、审阅和执行。
 
 主语言为简体中文，支持中英文混排。按数据完整性、安全、操作正确性、可访问性及响应速度的顺序取舍。高频动作直接可达，必要确认紧贴风险，状态和可恢复路径清晰。应用范围为个人规划和记录，部署在本机或可信私有网络。
 
@@ -67,19 +67,19 @@ Personal Planner 是运行在自己 Mac 上的单用户规划工作台。打开�
 
 ## CLI 与变更审阅
 
-`planner` 通过与网页相同的 HTTP(S) 入口调用 `/api/agent`。宿主机可启用同服务用户的 Unix socket，使用同一套无版本号的路径、查询、命令和事务。Agent 在应用外推理，可在明确授权下直接操作业务数据，也可把建议追加到共享待审阅区。网页呈现建议及结果，服务只接受定义好的业务命令。
+`workspace planner` 通过与网页相同的 HTTP(S) 入口调用 `/api/agent/planner`。宿主机提供同服务用户的 Unix socket，使用同一套无版本号的路径、查询、命令和事务。Agent 在应用外推理，可在明确授权下直接操作业务数据，也可把建议追加到共享待审阅区。网页呈现建议及结果，服务只接受定义好的业务命令。
 
-`planner --help` 和子命令帮助离线可用，提供配置、示例、JSON、输入输出和错误。运行中的实际 schema 由 `planner describe --json` 提供。CLI 根据已配置地址或 `--server`、`PLANNER_SERVER` 连接，保持持久 `clientId`。查询支持 Item/Record、子树、时间范围、分页和原文定位。`planner doctor` 显示地址、认证状态、CLI 与服务版本、工作区修订和请求耗时。 [Agent 接入](../docs/AGENT_GUIDE.md)
+`workspace planner --help` 和子命令帮助离线可用，提供配置、示例、JSON、输入输出和错误。运行中的实际 schema 由 `workspace describe --json` 提供。CLI 根据已配置地址或 `--server`、`WORKSPACE_SERVER` 连接，保持持久 `clientId`。查询支持 Item/Record、子树、时间范围、分页和原文定位。`workspace doctor` 显示地址、认证状态、CLI 与服务版本、工作区修订和请求耗时。 [Agent 接入](../../workspace/docs/AGENT_GUIDE.md)
 
-`planner config` 引导首次连接。CLI 先检查连通性，依据网关的认证挑战或可识别的登录响应推荐预设，验证 Agent API 和工作区可读后再原子保存。取消、拒绝或验证失败保留原配置。网页「设置 → Personal Agent」提供可复制的连接命令，地址使用当前页面的 Origin。凭证只在 CLI 录入。
+`workspace config` 引导首次连接。CLI 先检查连通性，依据网关的认证挑战或可识别的登录响应推荐预设，验证 Agent API 和工作区可读后再原子保存。取消、拒绝或验证失败保留原配置。网页「设置 → Personal Agent」提供可复制的连接命令，地址使用当前页面的 Origin。凭证只在 CLI 录入。
 
-`planner config auth` 可查看、验证后替换或清除一份绑定到 HTTPS Origin 的认证配置。Cloudflare Access、Bearer Token、Basic Auth 和 Custom 预设将输入转换为统一请求头，所有 HTTP 业务命令复用该配置。终端输入隐藏。无人值守进程可注入认证环境变量，环境配置仅对其绑定 Origin 优先，未保存地址时也可由该 Origin 选定工作区。Origin 按协议、主机和有效端口匹配，CLI 停止在重定向响应。配置展示、日志和错误不输出凭证。`planner doctor` 只读诊断，提示网络、TLS 或入口认证问题。无需凭证的入口通过地址验证即可连接。
+`workspace config auth` 可查看、验证后替换或清除一份绑定到 HTTPS Origin 的认证配置。Cloudflare Access、Bearer Token、Basic Auth 和 Custom 预设将输入转换为统一请求头，所有 HTTP 业务命令复用该配置。终端输入隐藏。无人值守进程可注入认证环境变量，环境配置仅对其绑定 Origin 优先，未保存地址时也可由该 Origin 选定工作区。Origin 按协议、主机和有效端口匹配，CLI 停止在重定向响应。配置展示、日志和错误不输出凭证。`workspace doctor` 只读诊断，提示网络、TLS 或入口认证问题。无需凭证的入口通过地址验证即可连接。
 
 ### 工作区记忆
 
 `overview.md` 是按需读取 SQLite 一致快照生成的 Markdown。设置页和 CLI 提供同一内容，包含时区、生成时间、工作区修订、正式安排、主线、待整理、记录、实际完成/取消和待审建议概览。事项以标题和主线路径展示，待审组显示建议摘要。等待与跟进、逾期截止、错过计划日和远期截止分别表达。远期截止按日期排序。各章节保留计数、截断说明和查询入口，默认总量约 24 KB，保持 UTF-8 完整。支持 `--item` 和 `--days`。用结构化查询获取 ID、全文和送审基线。下载结果代表生成时刻，待审建议单列。
 
-`AGENTS.md` 和 `MEMORY.md` 可在设置页 Personal Agent 区查看和编辑，也可用 CLI 读写。修改随快照和 JSON 导出迁移。`planner agent init` 将当前文件复制到 Agent 工作目录，已有文件保留。`planner review --from DATE --to DATE --full --json` 一次提供区间内原始记录、实际结束事项和当前待办。记录优先按发生日期归入区间。授权后，Agent 可用 `planner record add TEXT --link PROJECT` 按名称或路径关联项目。
+`AGENTS.md` 和 `MEMORY.md` 可在设置页 Personal Agent 区查看和编辑，也可用 CLI 读写。修改随快照和 JSON 导出迁移。`workspace planner agent init` 将当前文件复制到 Agent 工作目录，已有文件保留。`workspace planner review --from DATE --to DATE --full --json` 一次提供区间内原始记录、实际结束事项和当前待办。记录优先按发生日期归入区间。授权后，Agent 可用 `workspace planner record add TEXT --link PROJECT` 按名称或路径关联项目。
 
 ### 共享待审阅区
 
@@ -88,7 +88,7 @@ Personal Planner 是运行在自己 Mac 上的单用户规划工作台。打开�
 ### 载入、选择和编辑
 
 1. Agent 用 UTF-8 短 JSON 表达动作。已有事项可按唯一标题或完整路径定位，记录可按标题定位，重名返回候选。新对象和组可声明别名，组可以显式声明依赖。创建可直接设置计划日和截止日，连续修改按执行顺序衔接。
-2. 用户或受授权的 Agent 用 `planner changes load` 送审。服务核对工作区修订，解析对象引用，验证领域操作和组依赖，并填入内部 ID、基线原值和来源修订。每次送审追加批次。同一请求或相同 key 和意图可安全重试。Agent 可查询批次、按内容 ID 增量编辑或撤回操作，并引用其他批次的对象。定向撤回或替换校验已读修订、人工编辑和下游依赖。新批次有效后才在同一事务撤回旧批次的待审部分。所有待审写入保持正式数据、修订和历史。
+2. 用户或受授权的 Agent 用 `workspace planner changes load` 送审。服务核对工作区修订，解析对象引用，验证领域操作和组依赖，并填入内部 ID、基线原值和来源修订。每次送审追加批次。同一请求或相同 key 和意图可安全重试。Agent 可查询批次、按内容 ID 增量编辑或撤回操作，并引用其他批次的对象。定向撤回或替换校验已读修订、人工编辑和下游依赖。新批次有效后才在同一事务撤回旧批次的待审部分。所有待审写入保持正式数据、修订和历史。
 3. 同一审阅面板显示实际当前值、原建议和人工拟应用值。理由和无变化字段按需展开。组可勾选、忽略、用主线或状态筛选。可跨批次审批。未选组及其草稿继续待审，只有明确放弃的组才撤回。危险操作默认不选。不可逆操作留在原有确认入口。
 4. 使用正常 GUI 控件就地改标题、备注、日期、归属、置顶与待整理状态、记录正文和关联等业务字段。支持逐字段保留当前值及恢复建议。新增记录的关联可增删目标和角色，已有记录的拟关联可改目标及角色，明确显示实际关系增删。选择事项时显示路径，跨批次待审事项须保持有效且被选中。UUID、来源 refs、身份和修订由协议管理。
 5. 用最终选择和人工编辑合成领域命令，真实事务预览返回 patch 和实际差异。展示必要依赖和准确有效计数，明确处理已拒绝或缺失的前置组。被忽略且独立的无效草稿可以保留，其他有效组照常提交。全无变化不给出空批次。
@@ -102,11 +102,11 @@ Personal Planner 是运行在自己 Mac 上的单用户规划工作台。打开�
 
 ## 数据、安全和发布
 
-- macOS 使用 Node.js、Express、SQLite、React/Vite、TypeScript、YAML 和 launchd。一个生产应用进程、端口和数据库，同入口提供网页及 API。SQLite 供所有客户端共享，使用 WAL、外键、稳定 ID 和事务。规划和日程共用首屏所需事项及其上级。进入全部事项或使用需要完整事项树的功能时再加载，鼠标悬停或键盘聚焦全部事项时预取。事项树、历史、回收站、搜索、回顾与记录随滚动连续展示，接近末尾时自动追加内容。回收站保持每批删除完整。输入 schema、参数化 SQL 与 Markdown 转义在服务端生效。
-- 默认仅回环访问。Tailscale 直连需显式配置宿主机地址、专用端口、可信设备精确 IP 白名单和 Host，无效配置拒绝访问。公网访问由启用身份验证的代理回源至回环入口，并显式配置对应的 HTTPS Origin。所有路由校验真实 TCP 对端，忽略代理头并校验 Host 与写请求 Origin。GET/HEAD 只读，业务响应不缓存，敏感文件不在静态目录。保持 Funnel 关闭。网页与 Agent API 共用访问权限，应用内无额外账号或 Token。Tailnet 授权、证书和部署参数由所有者确认。 [部署与安全](../docs/OPERATIONS.md)
-- 命令携带 clientId、commandId、epoch 和修订或字段基线。成功响应返回权威 patch 和撤销 ID，原样重试幂等。撤销和重做按实际受影响字段及结构校验。客户端乐观更新并标记待同步，离线 outbox 保存未确认内容，重连按依赖重放，冲突保留双方内容。权限、持久化和网络故障明确反馈。HTTPS 可安装冷启动离线网页外壳并捕获草稿，敏感 API 不进缓存。
+- macOS 使用 Node.js、Express、SQLite、React/Vite、TypeScript 和 YAML。一个生产应用进程、端口和数据库，同入口提供网页及 API。SQLite 供所有客户端共享，使用外键、稳定 ID 和事务。规划和日程共用首屏所需事项及其上级。进入全部事项或使用需要完整事项树的功能时再加载，鼠标悬停或键盘聚焦全部事项时预取。事项树、历史、回收站、搜索、回顾与记录随滚动连续展示，接近末尾时自动追加内容。回收站保持每批删除完整。输入 schema、参数化 SQL 与 Markdown 转义在服务端生效。
+- 默认仅回环访问。Tailscale 直连需显式配置宿主机地址、专用端口、可信设备精确 IP 白名单和 Host，无效配置拒绝访问。公网访问由启用身份验证的代理回源至回环入口，并显式配置对应的 HTTPS Origin。所有路由校验真实 TCP 对端，忽略代理头并校验 Host 与写请求 Origin。GET/HEAD 只读，业务响应不缓存，敏感文件不在静态目录。保持 Funnel 关闭。网页与 Agent API 共用访问权限，应用内无额外账号或 Token。Tailnet 授权、证书和部署参数由所有者确认。 [部署与安全](../../../docs/OPERATIONS.md)
+- 命令携带 clientId、commandId、epoch 和修订或字段基线。成功响应返回权威 patch 和撤销 ID，原样重试幂等。撤销和重做按实际受影响字段及结构校验。客户端乐观更新并标记待同步，离线 outbox 保存未确认内容，重连按依赖重放，冲突保留双方内容。权限、持久化和网络故障明确反馈。
 - 仓库外隔离生产数据、配置、备份和开发数据。在线备份生成独立快照，通过完整性及校验值验证后保存或复制到同步目录。支持 JSON 和 Markdown 导出。迁移和恢复前创建快照，验证后原子替换，恢复更新 epoch，保留未确认草稿供人工处理。定期备份、排错及回滚按运维流程执行。
-- MIT 源码与独立 `@personal-planner/cli` 包同步 SemVer。GitHub Releases 提供 tag 对应源码和 `planner-cli.tgz`、`SHA256SUMS`。CLI 使用 Node.js 24 或更新版本，由 npm 安装 tarball，重装保留当前配置。服务端、CLI、网页及文档跟随同一版本。Release Notes 记录 commit、最低 Node、接口变更、安装和恢复步骤。正式发布前验证实际安装，公开后验证匿名下载，私有 Release 验证授权下载。
+- MIT 源码与独立 `@personal-workspace/cli` 包同步 SemVer。GitHub Releases 提供 tag 对应源码和 `workspace-cli.tgz`、`SHA256SUMS`。CLI 使用 Node.js 24 或更新版本，由 npm 安装 tarball，重装保留当前配置。服务端、CLI、网页及文档跟随同一版本。Release Notes 记录 commit、最低 Node、接口变更、安装和恢复步骤。正式发布前验证实际安装，公开后验证匿名下载，私有 Release 验证授权下载。
 - CI 在 macOS 用锁文件安装，运行类型检查、lint、服务端/CLI 测试、生产构建及桌面和移动 Chromium 用例。PR 使用只读权限。发布前审查源码、历史、附件、配置和截图的隐私及第三方许可。正式部署在实例与对应提交通过验证后同步 GitHub Release，使 CLI 安装入口与生产版本一致。仓库可见性变更单独授权。
 
 ## 验收矩阵
@@ -158,7 +158,7 @@ Personal Planner 是运行在自己 Mac 上的单用户规划工作台。打开�
 | D02 | 备份目录无权限/磁盘空间不足、网盘不同步 | 失败可见，旧备份不清理，不虚报上传 |
 | D03 | 迁移前备份、迁移失败回滚 | 生产数据不丢，旧版本可恢复 |
 | D04 | 实际恢复演练、恢复后离线旧命令 | 验证完整性；epoch 阻止旧写入；保留本地草稿 |
-| R01 | 干净 Mac 按 README 安装、重启、launchd | 无手工修改代码，服务恢复，正确白名单和数据目录 |
+| R01 | 干净 Mac 按 README 安装、重启 | 无手工修改代码，服务恢复，正确白名单和数据目录 |
 | R02 | 版本升级、数据库备份、回滚 | 真实数据保留，步骤可复现 |
 
 ### 记录、时间线与 Agent
@@ -179,7 +179,7 @@ Personal Planner 是运行在自己 Mac 上的单用户规划工作台。打开�
 | T12 | 批次追加与统一审阅 | 外部生成文件时无写入；CLI 指定文件后仅暂存审阅、不改变事项；显示服务器真实 before/after；只应用用户所选组的最终编辑值；依赖明确、未选项不变；放弃、重复应用、过期及撤销正确 |
 | T13 | 基于证据的项目/周回顾 | 真实区间、正确来源、区别完成/取消/推测；没有记录时不编造，报告可复制/检索/定位 |
 | T14 | 备份、导出、恢复及回滚 | 在测试副本实际恢复新旧格式；记录、关联、已载入文件及执行记录和总结来源完整，epoch 正确、部署配置不导出 |
-| T15 | 真实外部 Agent 工作流 | 用已有的一个 Shell Agent（有授权和可用 runtime 时）不预载 Skill，仅依赖 `planner --help`、`overview.md` 和必要查询完成 T04、T12、T13；不用 MCP；未连接真实 runtime 时单独标未测试 |
+| T15 | 真实外部 Agent 工作流 | 用已有的一个 Shell Agent（有授权和可用 runtime 时）不预载 Skill，仅依赖 `workspace planner --help`、`overview.md` 和必要查询完成 T04、T12、T13；不用 MCP；未连接真实 runtime 时单独标未测试 |
 | T16 | 视觉与操作 | 现有桌面/移动/深浅色/减少动效；新记录与变更审阅（包括原位人工编辑）支持键鼠和触屏；保持焦点、草稿与滚动；无多余一级导航和空建议占位 |
 | T17 | 长期性能 | 继承原 5k 活跃 Item、1k 历史等基线，另用至少 10k Record（含长正文）测首屏、连续滚动、检索、命令、上下文 payload 与渲染；记录真实 p95 与网络 RTT，首屏不加载全部记录 |
 | T18 | 现有业务回归 | 树、日期、重复、等待、取消/恢复、历史、回收站、导出、快捷键、离线和访问控制不退化，产品行为以本规格为准 |
@@ -196,7 +196,7 @@ Personal Planner 是运行在自己 Mac 上的单用户规划工作台。打开�
 
 | 场景 | 验收结果要求 |
 | --- | --- |
-| 安装与启动 | 干净 Mac 从源码复现构建，默认空工作区、回环访问。launchd 重启后数据持久。 |
+| 安装与启动 | 干净 Mac 从源码复现构建，默认空工作区、回环访问。重启后数据持久。 |
 | Tailnet | 获授权设备访问同一 Web、CLI、工作区概览。未授权设备拒绝。真实设备验证独立记录。 |
 | CLI 制品 | 核对源码、许可和校验值。独立全局安装，验证 help、version、doctor、overview、Agent 文件读写、工作目录初始化、查询、载入、网页应用及撤销。重装及指定版本保留配置。 |
 | GitHub Release | app、CLI、tag、commit、发行说明一致。按仓库权限验证真实下载和安装路径。 |

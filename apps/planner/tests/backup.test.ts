@@ -140,7 +140,7 @@ test("Markdown export includes captured item titles", (t) => {
   const { create, db } = scenario();
   t.after(() => db.close());
   create("已提交");
-  assert.match(exportMarkdown(db), /^# Personal Planner[\s\S]*已提交/);
+  assert.match(exportMarkdown(db), /^# Workspace · 规划[\s\S]*已提交/);
 });
 
 test("R02 — invalid exports leave the live database intact and valid JSON restores draft selections", async (t) => {

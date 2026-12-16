@@ -1,14 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
-import { mkdtemp, mkdir, rm } from "node:fs/promises";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { command } from "../server/commands.ts";
 import { openStore, head, allNotes, allChanges } from "../server/storage.ts";
 import { context, search } from "../server/queries.ts";
-import { restore, snapshot } from "../server/maintenance.ts";
+
 function fixture(t: { after: (fn: () => void) => void }) {
   const db = openStore(":memory:", ":memory:");
   t.after(() => db.close());
@@ -242,92 +238,6 @@ test("Publication projects explicit members, file bytes and frozen versions atom
   assert.ok(article().includes("新的私有编辑"));
   run({ op: "withdraw", id: a });
   assert.equal(db.prepare("SELECT 1 FROM public.assets").get(), undefined);
-});
-test("Online SQLite backup restores note, attachment bytes, agent document, pending state and public snapshot", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "knowledge-restore-"));
-  try {
-    const cfg = {
-      dataDir: join(dir, "private"),
-      backupDir: join(dir, "backup"),
-    };
-    await mkdir(cfg.dataDir);
-    const file = join(cfg.dataDir, "workspace.sqlite"),
-      pub = join(dir, "published.sqlite");
-    const db = openStore(file, pub);
-    const run = (payload: unknown) =>
-      command(db, {
-        epoch: head(db).epoch,
-        baseRevision: head(db).revision,
-        commandId: randomUUID(),
-        payload,
-      });
-    const id = randomUUID(),
-      asset = randomUUID();
-    db.prepare("INSERT INTO blobs VALUES(?,?,?,?)").run(
-      asset,
-      "样本.pdf",
-      "application/pdf",
-      Buffer.from("%PDF-1.4"),
-    );
-    run({
-      op: "apply",
-      actions: [create(id, "备份正文"), { kind: "attachment.add", id, asset }],
-    });
-    run({
-      op: "submit",
-      batch: randomUUID(),
-      actions: [{ kind: "title", id, value: "待审标题" }],
-    });
-    run({
-      op: "publish",
-      publication: {
-        kind: "article",
-        id,
-        title: "备份正文",
-        members: [{ id, assets: [asset] }],
-      },
-    });
-    db.prepare("INSERT INTO documents VALUES(?,?,?)").run(
-      "MEMORY.md",
-      "偏好",
-      randomUUID(),
-    );
-    const epoch = head(db).epoch;
-    const fileBackup = await snapshot(cfg);
-    db.close();
-    const dest = { ...cfg, dataDir: join(dir, "restored") };
-    const published = join(dir, "restored-public.sqlite");
-    await restore(dest, fileBackup, published);
-    const restored = openStore(
-      join(dest.dataDir, "workspace.sqlite"),
-      published,
-    );
-    try {
-      assert.notEqual(head(restored).epoch, epoch);
-      assert.equal(context(restored, id, true).note.title, "待审标题");
-      assert.equal(
-        restored.prepare("SELECT body FROM documents").get()?.body,
-        "偏好",
-      );
-    } finally {
-      restored.close();
-    }
-    const reader = new DatabaseSync(published, { readOnly: true });
-    try {
-      assert.equal(
-        Buffer.from(
-          reader.prepare("SELECT bytes FROM assets").get()!.bytes as Uint8Array,
-        ).toString(),
-        "%PDF-1.4",
-      );
-      assert.throws(() => reader.prepare("SELECT * FROM notes"));
-      assert.throws(() => reader.exec("DELETE FROM articles"));
-    } finally {
-      reader.close();
-    }
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
 });
 test("Editing an earlier batch can reference a later candidate; approval follows dependency order", (t) => {
   const { db, run, get } = fixture(t),

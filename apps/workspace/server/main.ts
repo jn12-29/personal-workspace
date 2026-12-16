@@ -6,11 +6,11 @@ import { join } from "node:path";
 import { installRoutes } from "../../../packages/runtime/install.js";
 import { lockData } from "../../../packages/runtime/lock.ts";
 import { api as plannerApi } from "../../planner/server/api.ts";
-import { startAgent } from "../../planner/server/agent.ts";
-import { api as knowledgeApi, errors } from "../../knowledge/server/api.ts";
-import { publicOrigin, appDir } from "../../knowledge/server/config.ts";
+import { type Mode, serviceInfo, workspaceAgent, startAgent } from "./agent.ts";
+import { errors } from "../../knowledge/server/api.ts";
+import { appDir } from "../../knowledge/server/config.ts";
 import { serveAsset } from "../../knowledge/server/assets.ts";
-import { storage, openWorkspace } from "./storage.ts";
+import { storage, openWorkspace, backupBeforeUpgrade } from "./storage.ts";
 import { fileURLToPath } from "node:url";
 import { privateAccess } from "../../../packages/runtime/access.js";
 import { listenAddresses } from "../../../packages/runtime/config.js";
@@ -19,6 +19,47 @@ import { createBackups, restoreDatabase } from "../../planner/server/backup.ts";
 import { rebuildPublic } from "../../knowledge/server/publication.ts";
 import { transaction } from "../../../packages/runtime/transaction.ts";
 import type { Server } from "node:http";
+
+export function workspaceApp(
+  db: ReturnType<typeof openWorkspace>,
+  mode: Mode,
+  workspace: ReturnType<typeof network>,
+  backups: ReturnType<typeof createBackups>,
+) {
+  const { loopbackProxyOrigins } = workspace;
+  const app = express();
+  app.disable("x-powered-by");
+  app.use(privateAccess(workspace, mode === "development"));
+  app.use((req, res, next) => {
+    res.set({
+      "Cache-Control": "no-store",
+      "Content-Security-Policy":
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    });
+    next();
+  });
+  app.get("/api/service", (req, res) => {
+    const host = req.headers.host?.toLowerCase();
+    const origin =
+      loopbackProxyOrigins.find((url: URL) => url.host === host)?.origin ??
+      "http://" + host;
+    res.json({ ...serviceInfo(mode), origin });
+  });
+
+  app.get("/a/:id", (req, res) => serveAsset(db, "blobs", req.params.id, res));
+  app.use(errors);
+  installRoutes(app);
+  app.get("/api/projects/by-note/:note", (req, res) => {
+    res.json(backlinks(db, req.params.note));
+  });
+  app.get("/api/search/workspace", (req, res) => {
+    const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    res.json(q ? search(db, q) : []);
+  });
+
+  app.use("/api", plannerApi(db, mode, backups, workspaceAgent(db, mode)));
+  return app;
+}
 
 export async function serve(dev?: {
   port: number;
@@ -30,7 +71,7 @@ export async function serve(dev?: {
     ? network({ WORKSPACE_PORT: String(dev.port) })
     : network();
   const mode = dev ? "development" : "production";
-  const { bind, port, loopbackProxyOrigins } = workspace;
+  const { bind, port } = workspace;
   process.umask(0o077);
   if (dev?.copyFrom) {
     const { previousPath } = await restoreDatabase(storage, dev.copyFrom, {
@@ -40,52 +81,12 @@ export async function serve(dev?: {
     if (previousPath) await unlink(previousPath);
   }
   const unlock = await lockData(storage.dataDir);
+  if (!dev) await backupBeforeUpgrade();
   const db = openWorkspace();
   if (dev?.copyFrom) transaction(db, () => rebuildPublic(db));
   const agent = await startAgent(db, mode, storage.dataDir);
-  const app = express();
-  app.disable("x-powered-by");
-  app.use(privateAccess(workspace, !!dev));
-  app.use((req, res, next) => {
-    res.set({
-      "Cache-Control": "no-store",
-      "Content-Security-Policy":
-        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
-    });
-    if (req.path === "/origins") {
-      const host = req.headers.host?.toLowerCase();
-      const origin =
-        loopbackProxyOrigins.find((url: URL) => url.host === host)?.origin ??
-        "http://" + host;
-      res.json({ planner: origin, knowledge: origin + "/knowledge" });
-      return;
-    }
-    next();
-  });
-  const knowledge = express.Router();
-  installRoutes(knowledge, appDir, "knowledge");
-  knowledge.use("/api/agent", knowledgeApi(db, publicOrigin));
-  knowledge.get("/n/:id", (req, res) =>
-    res.redirect("/#knowledge/" + encodeURIComponent(req.params.id)),
-  );
-  knowledge.get("/", (_req, res) => res.redirect("/#knowledge/"));
-  app.use("/knowledge", knowledge);
-  app.get("/a/:id", (req, res) => serveAsset(db, "blobs", req.params.id, res));
-  app.use(errors);
-  installRoutes(
-    app,
-    fileURLToPath(new URL("../../planner/", import.meta.url)),
-    "planner",
-  );
-  app.get("/api/projects/by-note/:note", (req, res) => {
-    res.json(backlinks(db, req.params.note));
-  });
-  app.get("/api/search/workspace", (req, res) => {
-    const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
-    res.json(q ? search(db, q) : []);
-  });
   const backups = createBackups(storage);
-  app.use("/api", plannerApi(db, mode, backups));
+  const app = workspaceApp(db, mode, workspace, backups);
   let closeVite: (() => Promise<void>) | undefined;
   let listeners: Server[];
   if (dev) {
@@ -109,7 +110,7 @@ export async function serve(dev?: {
     await Promise.all(listeners.map((listener) => once(listener, "listening")));
   }
   if (!dev) await backups.start();
-  console.log("Workspace http://" + bind + ":" + port);
+  console.log("Workspace (" + mode + ") http://" + bind + ":" + port);
   if (dev) console.log("开发数据", storage.dataDir);
   async function stop() {
     await backups.stop();

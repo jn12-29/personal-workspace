@@ -1,19 +1,15 @@
 import { planEntries } from "../shared/plan.ts";
 import { todayIn } from "../shared/dates.ts";
-import { once } from "node:events";
-import { chmod, lstat, mkdir, stat, unlink } from "node:fs/promises";
-import { createServer } from "node:http";
-import { dirname } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import express from "express";
 import { z } from "zod";
-import packageInfo from "../package.json" with { type: "json" };
+import packageInfo from "../../workspace/package.json" with { type: "json" };
 import {
   agentBatchSchema,
   agentUndoSchema,
   idSchema,
 } from "../shared/commands.ts";
-import { productName, type Bootstrap } from "../shared/model.ts";
+import { type Bootstrap } from "../shared/model.ts";
 import { agentDocumentUpdateSchema } from "../shared/agent-documents.ts";
 import {
   agentDocumentName,
@@ -21,7 +17,6 @@ import {
   updateAgentDocument,
 } from "./agent-documents.ts";
 import { runAgentCommand } from "./commands.ts";
-import { agentSocketPath } from "./config.js";
 import {
   activeSql,
   childCounts,
@@ -31,7 +26,7 @@ import {
   settings,
 } from "./db.ts";
 import { reject } from "./errors.ts";
-import { formatError, integer, jsonRequests, notFound } from "./http-json.ts";
+import { integer } from "./http-json.ts";
 import { plannerReads } from "./planner-reads.ts";
 import { paths, resolveNamedItem, planCandidatesSql } from "./queries.ts";
 import { recordPage } from "./records.ts";
@@ -41,7 +36,72 @@ import { changeRoutes, changeSchemas } from "./change-routes.ts";
 
 const writes = ["preview", "apply", "undo"] as const;
 
-const prefix = "/api/agent";
+const prefix = "/api/agent/planner";
+export function plannerDescription() {
+  return {
+    reads: [
+      "/workspace?scope=active|plan|inbox&limit=50&offset=0",
+      "/items/:id?scope=pending",
+      "/items/resolve?name=TITLE_OR_PATH",
+      "/records?scope=active|inbox|home|archived|all|trash&q=&item=UUID&direct=1&from=YYYY-MM-DD&to=YYYY-MM-DD&limit=30&offset=0",
+      "/records/:id?scope=pending",
+      "/search?q=&type=item|record|all&scope=active|history|trash|pending&offset=0",
+      "/review?days=7|30&from=YYYY-MM-DD&to=YYYY-MM-DD&item=UUID&full=true",
+      "/context/:id?limit=25&offset=0&depth=4",
+      "/overview.md?days=7|30&item=UUID",
+      "/documents/:name",
+      "/agent-activity?offset=0",
+      "/changes",
+      "/changes/pending",
+      "/changes/:id",
+    ].map((path) => prefix + path),
+    writes: {
+      preview: { path: prefix + "/preview", schema: "batch" },
+      apply: { path: prefix + "/apply", schema: "batch" },
+      undo: { path: prefix + "/undo", schema: "undo" },
+      changesLoad: {
+        path: prefix + "/changes/load",
+        schema: "changeIntentLoad",
+      },
+      changesEdit: {
+        path: prefix + "/changes/content/:id/edit",
+        schema: "changeEdit",
+      },
+      changesPreview: {
+        path: prefix + "/changes/preview",
+        schema: "changeSelection",
+      },
+      changesApply: {
+        path: prefix + "/changes/apply",
+        schema: "changeSelection",
+      },
+      changesReview: {
+        path: prefix + "/changes/review",
+        schema: "changeReview",
+      },
+      changesWithdraw: {
+        path: prefix + "/changes/content/:id/withdraw",
+        schema: "changeWithdraw",
+      },
+      changesDiscard: {
+        path: prefix + "/changes/:id/discard",
+        schema: "changeDiscard",
+      },
+      documentUpdate: {
+        path: prefix + "/documents/:name",
+        schema: "agentDocumentUpdate",
+      },
+    },
+    schemas: {
+      batch: z.toJSONSchema(agentBatchSchema, { io: "input" }),
+      undo: z.toJSONSchema(agentUndoSchema, { io: "input" }),
+      agentDocumentUpdate: z.toJSONSchema(agentDocumentUpdateSchema, {
+        io: "input",
+      }),
+      ...changeSchemas,
+    },
+  };
+}
 
 export function agentRoutes(db: DatabaseSync, mode: Bootstrap["mode"]) {
   const routes = express.Router();
@@ -61,74 +121,6 @@ export function agentRoutes(db: DatabaseSync, mode: Bootstrap["mode"]) {
   });
   routes.use(plannerReads(db));
   routes.use(changeRoutes(db));
-  routes.get("/describe", (_req, res) =>
-    res.json({
-      product: productName,
-      mode,
-      version: packageInfo.version,
-      guide: "docs/AGENT_GUIDE.md",
-      reads: [
-        "/workspace?scope=active|plan|inbox&limit=50&offset=0",
-        "/items/:id?scope=pending",
-        "/items/resolve?name=TITLE_OR_PATH",
-        "/records?scope=active|inbox|home|archived|all|trash&q=&item=UUID&direct=1&from=YYYY-MM-DD&to=YYYY-MM-DD&limit=30&offset=0",
-        "/records/:id?scope=pending",
-        "/search?q=&type=item|record|all&scope=active|history|trash|pending&offset=0",
-        "/review?days=7|30&from=YYYY-MM-DD&to=YYYY-MM-DD&item=UUID&full=true",
-        "/context/:id?limit=25&offset=0&depth=4",
-        "/overview.md?days=7|30&item=UUID",
-        "/documents/:name",
-        "/changes",
-        "/changes/pending",
-        "/changes/:id",
-      ].map((path) => prefix + path),
-      writes: {
-        preview: { path: prefix + "/preview", schema: "batch" },
-        apply: { path: prefix + "/apply", schema: "batch" },
-        undo: { path: prefix + "/undo", schema: "undo" },
-        changesLoad: {
-          path: prefix + "/changes/load",
-          schema: "changeIntentLoad",
-        },
-        changesEdit: {
-          path: prefix + "/changes/content/:id/edit",
-          schema: "changeEdit",
-        },
-        changesPreview: {
-          path: prefix + "/changes/preview",
-          schema: "changeSelection",
-        },
-        changesApply: {
-          path: prefix + "/changes/apply",
-          schema: "changeSelection",
-        },
-        changesReview: {
-          path: prefix + "/changes/review",
-          schema: "changeReview",
-        },
-        changesWithdraw: {
-          path: prefix + "/changes/content/:id/withdraw",
-          schema: "changeWithdraw",
-        },
-        changesDiscard: {
-          path: prefix + "/changes/:id/discard",
-          schema: "changeDiscard",
-        },
-        documentUpdate: {
-          path: prefix + "/documents/:name",
-          schema: "agentDocumentUpdate",
-        },
-      },
-      schemas: {
-        batch: z.toJSONSchema(agentBatchSchema, { io: "input" }),
-        undo: z.toJSONSchema(agentUndoSchema, { io: "input" }),
-        agentDocumentUpdate: z.toJSONSchema(agentDocumentUpdateSchema, {
-          io: "input",
-        }),
-        ...changeSchemas,
-      },
-    }),
-  );
   routes.get("/documents/:name", (req, res) => {
     res.json(getAgentDocument(db, agentDocumentName(req.params.name)));
   });
@@ -225,61 +217,4 @@ export function agentRoutes(db: DatabaseSync, mode: Bootstrap["mode"]) {
     });
   }
   return routes;
-}
-
-// The caller holds the workspace lock. A leftover socket cannot be live.
-export async function startAgent(
-  db: DatabaseSync,
-  mode: Bootstrap["mode"],
-  dataDir: string,
-) {
-  const path = agentSocketPath(dataDir);
-  if (Buffer.byteLength(path) > 103)
-    throw new Error(
-      "The Agent socket path is too long. Use a shorter data directory.",
-    );
-  const owner = process.geteuid?.();
-  const data = await stat(dataDir);
-  if (data.uid !== owner || data.mode & 0o022)
-    throw new Error(
-      "The Agent data directory must be owned by the service user and writable by that user only.",
-    );
-  const directory = dirname(path);
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  const privateDir = await lstat(directory);
-  if (
-    !privateDir.isDirectory() ||
-    privateDir.uid !== owner ||
-    privateDir.mode & 0o077
-  )
-    throw new Error(
-      "The Agent socket directory must be private and owned by the service user.",
-    );
-
-  const stale = await lstat(path).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "ENOENT") throw error;
-    return undefined;
-  });
-  if (stale) {
-    if (!stale.isSocket() || stale.uid !== owner)
-      throw new Error("The Agent socket path is occupied by another file.");
-    await unlink(path);
-  }
-
-  const app = express();
-  app.set("env", "production");
-  app.disable("x-powered-by");
-  app.use(jsonRequests);
-  app.use(prefix, agentRoutes(db, mode));
-  app.use(notFound, formatError);
-  const server = createServer(app);
-  server.listen(path);
-  await once(server, "listening");
-  try {
-    await chmod(path, 0o600);
-  } catch (error) {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    throw error;
-  }
-  return server;
 }

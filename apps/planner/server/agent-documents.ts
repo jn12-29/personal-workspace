@@ -13,10 +13,10 @@ import { conflict, PlannerError } from "./errors.ts";
 
 const defaults: Record<AgentDocumentName, string> = {
   "AGENTS.md": readFileSync(
-    new URL("../cli/agent-workspace/AGENTS.md", import.meta.url),
+    new URL("../agent-workspace/AGENTS.md", import.meta.url),
     "utf8",
   ),
-  "MEMORY.md": "# Personal Planner 备忘录\n",
+  "MEMORY.md": "# Workspace 规划备忘录\n",
 };
 
 export const agentDocumentsSchema = z.partialRecord(

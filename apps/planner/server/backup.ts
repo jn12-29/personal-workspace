@@ -17,10 +17,13 @@ import { basename, dirname, join } from "node:path";
 import { backup } from "node:sqlite";
 
 import { z } from "zod";
-import { defaultRetention } from "../../../packages/runtime/workspace.js";
+import {
+  databaseFile,
+  defaultRetention,
+} from "../../../packages/runtime/workspace.js";
 import { addDays, localDay } from "../shared/dates.ts";
 import type { BackupStatus } from "../shared/model.ts";
-import { databaseFile } from "./config.js";
+
 import {
   integrity,
   migrate,

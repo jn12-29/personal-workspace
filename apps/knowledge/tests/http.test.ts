@@ -1,4 +1,4 @@
-import pkg from "../package.json" with { type: "json" };
+import pkg from "../../workspace/package.json" with { type: "json" };
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -8,19 +8,31 @@ import { join } from "node:path";
 import { readFile, writeFile } from "node:fs/promises";
 import { services } from "./service.ts";
 const exec = promisify(execFile);
-test("Independent HTTP processes and CLI support authentication discovery, uploads, pending batches and public withdrawal", async () => {
+test("Workspace CLI and public reader support authentication discovery, uploads, pending batches and public withdrawal", async () => {
   const s = await services();
   try {
     async function cli(...args: string[]) {
       return (
-        await exec(process.execPath, ["cli/knowledge.js", ...args], {
-          env: s.env,
-        })
+        await exec(
+          process.execPath,
+          [
+            "../workspace/cli/workspace.js",
+            ...(["config", "doctor", "describe"].includes(args[0])
+              ? []
+              : ["knowledge"]),
+            ...args,
+          ],
+          {
+            env: s.env,
+          },
+        )
       ).stdout.trim();
     }
     await cli("config", "--server", s.origin);
     assert.equal(JSON.parse(await cli("doctor")).serverVersion, pkg.version);
-    assert.ok(JSON.parse(await cli("describe")).operation);
+    assert.ok(
+      JSON.parse(await cli("describe")).modules.knowledge.schemas.operation,
+    );
     await cli("agent", "init", join(s.dir, "agent"));
     assert.match(
       await readFile(join(s.dir, "agent", "AGENTS.md"), "utf8"),
@@ -65,10 +77,14 @@ test("Independent HTTP processes and CLI support authentication discovery, uploa
       n.id,
     );
     assert.equal(
-      (await fetch(s.origin + "/api/agent/apply", { method: "POST" })).status,
+      (await fetch(s.origin + "/api/agent/knowledge/apply", { method: "POST" }))
+        .status,
       403,
     );
-    assert.equal((await fetch(s.reader + "/api/agent/workspace")).status, 404);
+    assert.equal(
+      (await fetch(s.reader + "/api/agent/knowledge/workspace")).status,
+      404,
+    );
     assert.equal((await fetch(s.reader + "/a/" + asset)).status, 404);
     await writeFile(
       input,
@@ -104,7 +120,7 @@ test("Independent HTTP processes and CLI support authentication discovery, uploa
       },
     };
     const post = () =>
-      fetch(s.origin + "/api/agent/apply", {
+      fetch(s.origin + "/api/agent/knowledge/apply", {
         method: "POST",
         headers: { Origin: s.origin, "Content-Type": "application/json" },
         body: JSON.stringify(envelope),

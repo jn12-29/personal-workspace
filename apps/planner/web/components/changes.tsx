@@ -24,7 +24,7 @@ import { useWorkspace, workspace } from "../workspace.ts";
 import { Confirm, Modal } from "./primitives.tsx";
 import { AgentDocumentButtons } from "./agent-documents.tsx";
 
-const root = "/agent/changes";
+const root = "/agent/planner/changes";
 type Staged = Omit<ChangeSet, "before"> & {
   groups: {
     id: string;
@@ -125,7 +125,7 @@ export function StagedChangeLink({ open }: { open: (id: string) => void }) {
 }
 
 export function AgentSettings() {
-  const command = `planner config --server "${document.documentElement.dataset.planner ?? location.origin}"`;
+  const command = `workspace config --server "${document.documentElement.dataset.origin ?? location.origin}"`;
   const commandField = useRef<HTMLInputElement>(null);
 
   async function copyCommand() {
@@ -142,7 +142,7 @@ export function AgentSettings() {
   return (
     <section>
       <h2>Personal Agent</h2>
-      <p>在 Agent 所在设备安装同版本 CLI，然后运行：</p>
+      <p>在 Agent 所在设备安装 Workspace CLI，然后运行以下命令。</p>
       <div className="agent-connect-command">
         <input
           ref={commandField}
@@ -173,7 +173,7 @@ export function AgentSettings() {
       </a>
       <a
         className="button quiet"
-        href="/api/agent/overview.md"
+        href="/api/agent/planner/overview.md"
         download="overview.md"
       >
         下载工作区概览

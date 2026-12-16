@@ -14,15 +14,14 @@ import { join } from "node:path";
 import test from "node:test";
 import { release } from "./release.mjs";
 
-function fixture(t, app) {
+function fixture(t) {
+  const app = "workspace";
   const base = realpathSync(mkdtempSync(join(tmpdir(), "release test-")));
   t.after(() => rmSync(base, { recursive: true }));
   const repo = join(base, "repo");
   const root = join(base, app);
-  const shared = app === "knowledge";
-  const dir = shared ? base : join(root, "Releases");
-  const path = (version) =>
-    join(dir, (shared ? "knowledge-" : "workspace-") + version);
+  const dir = join(root, "Releases");
+  const path = (version) => join(dir, "workspace-" + version);
   const archives = join(repo, "apps", app, "release");
   const archive = (version) =>
     join(archives, app + "-service-" + version + ".tar.gz");
@@ -64,12 +63,12 @@ function fixture(t, app) {
     root,
     path,
     archive,
-    run: (action) => release(action, app, root, repo),
+    run: (action) => release(action, root, repo),
   };
 }
 
 test("accept retains the actual prior release even after a downgrade", (t) => {
-  const { root, path, archive, run } = fixture(t, "knowledge");
+  const { root, path, archive, run } = fixture(t);
   const other = path("4.0.0");
   mkdirSync(other);
   symlinkSync(other, path("5.0.0"));
@@ -88,7 +87,7 @@ test("accept retains the actual prior release even after a downgrade", (t) => {
 });
 
 test("revert restores the link without pruning either generation", (t) => {
-  const { root, path, run } = fixture(t, "planner");
+  const { root, path, run } = fixture(t);
   run("switch");
   run("revert");
   assert.equal(realpathSync(join(root, "current")), path("1.0.0"));
@@ -98,7 +97,7 @@ test("revert restores the link without pruning either generation", (t) => {
 });
 
 test("failed installation leaves the active deployment unchanged", (t) => {
-  const { root, path, archive, run } = fixture(t, "workspace");
+  const { root, path, archive, run } = fixture(t);
   rmSync(archive("2.0.0"));
   assert.throws(() => run("switch"));
   assert.equal(realpathSync(join(root, "current")), path("1.0.0"));
